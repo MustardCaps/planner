@@ -1,0 +1,16 @@
+{
+  "org": { "name": "Example Co", "shortName": "Example", "logoUrl": null, "theme": { "accent": "#5b5bd6" } },
+  "storage": { "adapter": "fs", "options": { "dir": "./data" } },
+  "host": { "adapter": "local", "options": { "port": 8787 } },
+  "auth": { "adapter": "dev-stub", "options": {} },
+  "directory": { "adapter": "manual" },
+  "holidays": { "adapter": "us-federal" },
+  "calendar": { "workWeek": [1, 2, 3, 4, 5], "timeZone": "America/Los_Angeles" },
+  "admins": { "aliases": [], "group": null },
+  "access": { "allowedGroups": [], "allowedEmails": [] },
+  "ai": { "adapter": null, "maxToolCalls": 10 },
+  "restore": { "drainSeconds": 60 },
+  "deploy": { "target": null, "previewTarget": null },
+  "features": { "mcp": false, "chatbot": false },
+  "plugins": []
+}
