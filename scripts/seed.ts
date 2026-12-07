@@ -1,3 +1,4 @@
+import { demoPeople, customerPortalPlan } from '@planner/schema';
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { buildApp } from '../apps/api/src/app.js';
 import { keys } from '../apps/api/src/keys.js';
@@ -14,12 +15,7 @@ if (!existsSync(CONFIG)) {
 const { storage, api, clock } = await buildApp();
 
 // Invented people only.
-const people = [
-  { alias: 'avery', name: 'Avery Lin', email: 'avery@example.test' },
-  { alias: 'blake', name: 'Blake Moreno', email: 'blake@example.test' },
-  { alias: 'casey', name: 'Casey Ford', email: 'casey@example.test' },
-  { alias: 'dana', name: 'Dana Reyes', email: 'dana@example.test' },
-];
+const people = demoPeople;
 if (!(await storage.get(keys.people))) {
   await storage.put(keys.people, JSON.stringify({ schemaVersion: 1, people }, null, 2));
 }
@@ -29,13 +25,14 @@ if (existing.length === 0) {
   const startDate = clock.today();
   const avery = { alias: 'avery', isAdmin: true };
   const blake = { alias: 'blake', isAdmin: false };
-  await api.projects.create(avery, {
+  const portal = await api.projects.create(avery, {
     name: 'Customer Portal',
     description: 'Demo project (invented).',
     startDate,
     editors: ['blake'],
     viewers: ['casey'],
   });
+  await api.projects.savePlan(avery, portal.project.id, customerPortalPlan(startDate), portal.etag);
   await api.projects.create(blake, {
     name: 'Internal Pilot',
     description: 'A private demo project.',

@@ -432,6 +432,23 @@ the reason). The UI always shows the reason, never a bare blank.
     Weekly load % for a person = total effort scheduled that week ÷ (capacity × their working days
     that week). Within one project only.
 
+**Decisions made while building Phase 2** (where the rules above left room):
+- `calendar.workWeek` numbers days 0 = Sunday ... 6 = Saturday (so Monday to Friday is `[1,2,3,4,5]`).
+- A **pinned start** is compared with the latest predecessor's finish only (that's what the
+  "pinned before a predecessor" warning means). It is not floored at `today`.
+- Several reasons for "No forecast" are joined: "CP-1.02 has no estimate and has no owner". An
+  owner who isn't a project member counts like capacity 0, with its own wording.
+- A **Done task with no actual finish** uses, in order: its finish from the last calculation
+  (the API passes it in as `previousFinishes`), its actual start, then today; always with a warning.
+- A **pinned end** does not change load: effort follows the capacity walk from the start.
+- **Milestone variance** compares the milestone's baseline `finish` with its forecast. The project's
+  `varianceWd` compares the baseline's `launch` with the launch forecast. Both use team working days
+  and keep their number for `earliestPossible` (the kind tells the UI to show "≥ +N wd").
+- **Over-allocation** is a warning on every task that has effort on a day when its owner's total
+  exceeds their capacity.
+- Holidays come from a provider (`holidays.adapter`): `none` or `us-federal` (weekend holidays are
+  observed on the Friday before or the Monday after), plus the Calendar page's additions and removals.
+
 Not in v1: the critical path and its toggle, deferred until rules for pins and unknown finishes
 are written; also cross-project over-allocation.
 
@@ -446,6 +463,13 @@ Default rule, editable by admins in Admin → Health rules:
   are open High-severity risks or tasks missing estimates, or the launch has no forecast.
 - **Green**: otherwise.
 Show the rule that fired as a tooltip next to the badge.
+Definitions used by the rule: a task is **overdue** when it isn't Done and its pinned end date is
+before today; a milestone is overdue when its target is before today and it still has unfinished or
+no linked tasks (any overdue milestone counts, as milestones have no priority). A risk's
+**severity** is impact × probability (Low 1, Medium 2, High 3), **High** at 6 or more; an issue's
+severity is its impact. An item is **open** unless its status is Closed, Resolved, Done or Cancelled.
+"Tasks missing estimates" means tasks that aren't Done and have neither remaining days nor an estimate.
+A project with no tasks has no launch forecast, so it starts Amber.
 
 ### Permissions
 Roles: **planner admin** (config aliases or group); per project one **owner**, plus **editors**
@@ -582,10 +606,14 @@ holds scheduler output, the migration drops it.
 ```
 { projectId, projectRevision, asOf:{ today, calendarEtag, peopleEtag },
   tasks:{ <taskId>: { start, finish, kind, reason, warnings[], why } },
-  milestones:{ <milestoneId>: { forecast, kind, reason, variance } },
+  milestones:{ <milestoneId>: { forecast, kind, reason, variance, warnings[] } },
   project:{ health, healthReason, percentComplete, launchForecast:{ date, kind, reason },
             varianceWd } }
 ```
+`asOf` also records `settingsEtag` and `configKey` (the work week and holiday provider), so a change
+to either recalculates. For a task with kind `none`, `start` is its earliest start and `finish` is
+null. `percentComplete` is 0 to 100, each task weighted by its estimate (null if none has one).
+`varianceWd` and `variance` are positive when late.
 `kind` is `concrete | earliestPossible | none` (see "The scheduler"). Only the API writes this
 file. `GET /projects/:id` returns `{ project, computed }` with the project file's ETag. Setting a
 baseline copies its `items` from a fresh scheduler run, never from this cache.

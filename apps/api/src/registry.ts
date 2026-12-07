@@ -2,7 +2,10 @@ import {
   devStubAuth,
   FsStorage,
   MemoryStorage,
+  noHolidays,
   oidcAuth,
+  usFederalHolidays,
+  type HolidayProvider,
   type AuthAdapter,
   type Storage,
 } from '@planner/adapters';
@@ -17,16 +20,23 @@ export class RegistryError extends Error {}
 type Options = Record<string, unknown>;
 type StorageFactory = (options: Options) => Storage;
 type AuthFactory = (options: Options, storage: Storage) => AuthAdapter;
+type HolidayFactory = () => HolidayProvider;
 
 /** A company plug-in module (under deploy/<company>/plugins/) default-exports one of these. */
 export interface Plugin {
   storage?: Record<string, StorageFactory>;
   auth?: Record<string, AuthFactory>;
+  holidays?: Record<string, HolidayFactory>;
 }
 
 const storages: Record<string, StorageFactory> = {
   fs: (o) => new FsStorage(String(o.dir ?? './data')),
   memory: () => new MemoryStorage(),
+};
+
+const holidayProviders: Record<string, HolidayFactory> = {
+  none: noHolidays,
+  'us-federal': usFederalHolidays,
 };
 
 const auths: Record<string, AuthFactory> = {
@@ -49,6 +59,7 @@ export async function loadPlugins(config: Config): Promise<void> {
       throw new RegistryError(`Plug-in ${file} must default-export its extension points`);
     Object.assign(storages, mod.default.storage);
     Object.assign(auths, mod.default.auth);
+    Object.assign(holidayProviders, mod.default.holidays);
   }
 }
 
@@ -65,3 +76,5 @@ export const resolveStorage = (config: Config): Storage =>
   pick('storage', storages, config.storage.adapter)(config.storage.options as Options);
 export const resolveAuth = (config: Config, storage: Storage): AuthAdapter =>
   pick('auth', auths, config.auth.adapter)(config.auth.options as Options, storage);
+export const resolveHolidays = (config: Config): HolidayProvider =>
+  pick('holidays', holidayProviders, config.holidays.adapter)();

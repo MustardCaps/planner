@@ -2,6 +2,9 @@ import { canChangeSharing } from '@planner/permissions';
 import type { ProjectCard as Card } from '@planner/schema';
 import { Link } from 'react-router-dom';
 import type { Me } from '@/api/me';
+import { forecastText } from '@/features/projects/forecastText';
+import { HealthBadge } from '@/features/projects/HealthBadge';
+import { ProgressBar } from '@/features/projects/ProgressBar';
 
 interface Props {
   card: Card;
@@ -29,6 +32,11 @@ export function ProjectCard({ card, me, onShare }: Props) {
             </span>
           )}
         </h2>
+        <div className="mt-1">
+          <HealthBadge health={card.health} reason={card.healthReason} />
+        </div>
+        <ProgressBar percent={card.percentComplete} />
+        <p className="mt-2 text-sm text-slate-700">{forecastText(card)}</p>
         <p className="mt-1 text-sm text-slate-600">Owner: {card.ownerAlias}</p>
         <p className="mt-1 text-xs text-slate-500">
           {card.isPrivate ? 'Private' : 'Visible to everyone'}

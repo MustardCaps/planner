@@ -8,6 +8,7 @@
   "dependencies": {
     "@planner/adapters": "*",
     "@planner/permissions": "*",
+    "@planner/scheduler": "*",
     "@planner/schema": "*",
     "jose": "^6.3.0",
     "zod": "^4.6.7"

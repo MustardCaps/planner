@@ -1,4 +1,4 @@
-import { MemoryStorage } from '@planner/adapters';
+import { MemoryStorage, noHolidays } from '@planner/adapters';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fixedClock } from '../clock.js';
 import { HttpError } from '../errors.js';
@@ -18,7 +18,11 @@ let svc: ProjectService;
 beforeEach(() => {
   storage = new MemoryStorage();
   clock = fixedClock('2026-12-06');
-  svc = new ProjectService(storage, clock);
+  svc = new ProjectService(storage, clock, {
+    workWeek: [1, 2, 3, 4, 5],
+    holidays: noHolidays(),
+    key: 'none',
+  });
 });
 
 async function status(p: Promise<unknown>): Promise<number> {

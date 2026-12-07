@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { CycleError } from '@planner/scheduler';
 import { ConflictError, type Storage } from '@planner/adapters';
 import {
   applyPlanFields,
@@ -25,7 +26,8 @@ import type { Clock } from '../clock.js';
 import { diff } from '../diff.js';
 import { HttpError } from '../errors.js';
 import { keys } from '../keys.js';
-import { ComputedStore } from './computedStore.js';
+import { applyActuals } from './actuals.js';
+import { ComputedStore, type ComputedOptions } from './computedStore.js';
 import { HistoryStore } from './historyStore.js';
 import { IndexStore } from './indexStore.js';
 
@@ -73,10 +75,15 @@ export class ProjectService {
   constructor(
     private readonly storage: Storage,
     private readonly clock: Clock,
+    options: ComputedOptions,
   ) {
     this.history = new HistoryStore(storage);
-    this.index = new IndexStore(storage, clock);
-    this.computed = new ComputedStore(storage, clock);
+    this.computed = new ComputedStore(storage, clock, options);
+    this.index = new IndexStore(
+      storage,
+      clock,
+      async (p) => (await this.computed.forProject(p)).project,
+    );
   }
 
   // ---------- reads ----------
@@ -84,6 +91,7 @@ export class ProjectService {
   /** The index supplies candidates and card details; the project file decides who sees a card. */
   async list(actor: Actor): Promise<ProjectCard[]> {
     const candidates = (await this.index.entries()).filter((e) => canView(actor, e));
+    const ctx = await this.computed.context();
     const cards = await Promise.all(
       candidates.map(async (e): Promise<ProjectCard | null> => {
         const loaded = await this.load(e.id).catch(() => null);
@@ -97,12 +105,18 @@ export class ProjectService {
               : p.viewers.includes(actor.alias)
                 ? 'viewer'
                 : null;
+        const c = (await this.computed.forProject(p, ctx)).project;
         return {
           id: p.id,
           name: p.name,
           ownerAlias: p.ownerAlias,
           isPrivate: p.isPrivate,
           membership,
+          percentComplete: c.percentComplete,
+          health: c.health,
+          healthReason: c.healthReason,
+          launchForecast: c.launchForecast,
+          varianceWd: c.varianceWd,
         };
       }),
     );
@@ -192,7 +206,12 @@ export class ProjectService {
     ) {
       throw new HttpError(403, 'Baselines can only be changed through the baseline routes');
     }
-    const merged = applyPlanFields(project, input);
+    const applied = applyPlanFields(project, input);
+    const merged =
+      via === 'import'
+        ? applied
+        : { ...applied, tasks: applyActuals(project.tasks, applied.tasks, this.clock.today()) };
+    await this.assertSchedulable(merged);
     const pick = (p: Record<string, unknown>) =>
       Object.fromEntries(PLAN_FIELDS.map((f) => [f, p[f]]));
     return this.commit(
@@ -326,10 +345,25 @@ export class ProjectService {
         warnings.push(`${label} will be repaired on the next read`);
       }
     };
-    await attempt('Calculated dates', () => this.computed.forProject(project));
+    let summary: Awaited<ReturnType<ComputedStore['forProject']>>['project'] | null = null;
+    await attempt('Calculated dates', async () => {
+      summary = (await this.computed.forProject(project)).project;
+    });
     await attempt('History', () => this.history.append(project));
-    await attempt('The project list', () => this.index.upsert(this.index.entryFor(project), false));
+    await attempt('The project list', () =>
+      this.index.upsert(this.index.entryFor(project, summary), false),
+    );
     return warnings;
+  }
+
+  /** A plan whose tasks depend on each other in a loop can't be scheduled, so it can't be saved. */
+  private async assertSchedulable(p: Project): Promise<void> {
+    try {
+      await this.computed.validate(p);
+    } catch (e) {
+      if (e instanceof CycleError) throw new HttpError(400, e.message);
+      throw e;
+    }
   }
 
   private async assertNotRestoring(): Promise<void> {
