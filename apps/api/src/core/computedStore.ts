@@ -80,17 +80,22 @@ export class ComputedStore {
   ): Promise<Calculation> {
     const input: ScheduleInput = {
       project: p,
-      calendar: {
-        workWeek: this.options.workWeek,
-        holidays: await this.holidaysFor(p, ctx),
-        timeOff: ctx.calendar?.timeOff ?? [],
-        blockedWindows: ctx.calendar?.blockedWindows ?? [],
-      },
+      calendar: await this.calendarConfig(p, ctx),
       today: ctx.asOf.today,
       health: { redAfterWorkingDays: ctx.redAfterWorkingDays },
       ...(previousFinishes ? { previousFinishes } : {}),
     };
     return calculate(input);
+  }
+
+  /** The working calendar the scheduler uses for this project. */
+  async calendarConfig(p: Project, ctx: Context): Promise<ScheduleInput['calendar']> {
+    return {
+      workWeek: this.options.workWeek,
+      holidays: await this.holidaysFor(p, ctx),
+      timeOff: ctx.calendar?.timeOff ?? [],
+      blockedWindows: ctx.calendar?.blockedWindows ?? [],
+    };
   }
 
   /** Checks that the plan can be scheduled, before it is saved. */

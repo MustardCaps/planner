@@ -1,9 +1,10 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { UserSwitcher } from '@/features/session/UserSwitcher';
-import { usePublicConfig } from '@/features/session/useSession';
+import { useMe, usePublicConfig } from '@/features/session/useSession';
 
 export function AppShell() {
   const { data } = usePublicConfig();
+  const isAdmin = useMe().data?.isAdmin ?? false;
   return (
     <div className="min-h-screen">
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3">
@@ -15,6 +16,7 @@ export function AppShell() {
             ['/projects', 'Projects'],
             ['/team', 'Team'],
             ['/calendar', 'Calendar'],
+            ...(isAdmin ? [['/admin', 'Admin']] : []),
           ].map(([to, label]) => (
             <NavLink
               key={to}

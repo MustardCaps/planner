@@ -10,7 +10,7 @@ test('real sign-in: redirect to the identity provider and back, survive a reload
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/projects$/); // back from the provider, code exchanged
   await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
-  await expect(page.getByText('Admin', { exact: true })).toBeVisible(); // avery is the configured admin
+  await expect(page.getByRole('link', { name: 'Admin' })).toBeVisible(); // avery is the configured admin
 
   // The API accepts the real token: create a project and see it.
   await page.getByRole('button', { name: 'New project' }).click();

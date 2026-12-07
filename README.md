@@ -31,6 +31,11 @@ Sign in as any of the invented demo people (avery is the admin). Other commands:
 (try the real sign-in flow against a mock identity provider), `npm test`, `npm run e2e`,
 `npm run lint`, `npm run typecheck`, `npm run build` then `npm start` (the production build on one port).
 
+Backups: `npm run export` writes `planner-backup-<date>.zip` (confidential: it holds emails and notes) and
+`npm run import <file>` restores it into an empty store (`--force` replaces what is there). For a copy of chosen
+projects with no emails, History or notes, use `npm run export -- --share --project <id>` and
+`npm run import -- --share <file> --as <alias>`.
+
 Start with `docs/HOW_TO_BUILD.md`.
 
 ## License

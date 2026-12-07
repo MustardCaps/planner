@@ -8,3 +8,4 @@ export { projectPercentComplete, taskPercentComplete } from './percent.js';
 export { scheduleTasks } from './schedule.js';
 export type { Calculation, DailyLoad, ScheduleInput, SchedulerProject } from './types.js';
 export { fmt as formatShortDate } from './format.js';
+export { draftSections, endOfWeek, mondayOf, slipsOf, statusFacts, type Slip } from './status.js';

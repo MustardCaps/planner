@@ -67,13 +67,67 @@ export const raidItem = z.object({
   relatedTaskIds: z.array(id),
 });
 
+const taskRef = z.object({ code: z.string(), name: z.string() });
+const raidRef = z.object({
+  code: z.string(),
+  type: z.string(),
+  description: z.string(),
+  severity: z.enum(['Low', 'Medium', 'High']).nullable(),
+});
+
+/** What a week's status says, worked out from the plan. Shown live in a draft, frozen on publish. */
+export const statusFacts = z.object({
+  weekOf: dateString,
+  health: z.enum(['green', 'amber', 'red']).nullable(),
+  healthReason: z.string().nullable(),
+  percentComplete: z.number().nullable(),
+  launch: z.object({
+    forecast: dateString.nullable(),
+    kind: z.enum(['concrete', 'earliestPossible', 'none']),
+    target: dateString.nullable(),
+    varianceWd: z.number().nullable(),
+  }),
+  milestones: z.array(
+    z.object({
+      code: z.string(),
+      name: z.string(),
+      forecast: dateString.nullable(),
+      kind: z.enum(['concrete', 'earliestPossible', 'none']),
+      variance: z.number().nullable(),
+    }),
+  ),
+  finished: z.array(taskRef),
+  started: z.array(taskRef),
+  slips: z.array(taskRef.extend({ days: z.number() })),
+  newRaid: z.array(raidRef),
+  escalatedRaid: z.array(raidRef),
+});
+export type StatusFacts = z.infer<typeof statusFacts>;
+
+export const statusSections = z.object({
+  highlights: z.string(),
+  lowlights: z.string(),
+  asks: z.string(),
+});
+export type StatusSections = z.infer<typeof statusSections>;
+
+/** The frozen record of a published week. Server-owned: a request can't set or change it. */
+export const statusSnapshot = z.object({
+  facts: statusFacts,
+  sections: statusSections,
+  publishedBy: alias,
+  publishedAt: instantString,
+});
+export type StatusSnapshot = z.infer<typeof statusSnapshot>;
+
 export const weeklyStatus = z.object({
   weekOf: dateString,
   draft: z.boolean(),
   published: z.boolean(),
-  sections: z.object({ highlights: z.string(), lowlights: z.string(), asks: z.string() }),
-  snapshot: z.unknown().nullable(),
+  sections: statusSections,
+  snapshot: statusSnapshot.nullable(),
 });
+export type WeeklyStatus = z.infer<typeof weeklyStatus>;
 
 /** POST /projects/:id/baselines. Who set it and when are filled in by the server. */
 export const baselineInput = z.object({ label: z.string().trim().min(1).max(100) });

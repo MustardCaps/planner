@@ -1,5 +1,6 @@
 import {
   PLAN_FIELDS,
+  historyLine,
   computedDoc,
   createProjectInput,
   project,
@@ -74,4 +75,16 @@ export async function deleteBaseline(id: string, baselineId: string, etag: strin
 /** Moves the project to the trash. */
 export async function deleteProject(id: string, etag: string): Promise<void> {
   await http.delete(`/projects/${id}`, ifMatch(etag));
+}
+
+export async function getHistory(id: string) {
+  const res = await http.get(`/projects/${id}/history`);
+  return z.object({ history: z.array(historyLine) }).parse(res.data).history;
+}
+
+/** Freezes a week's status. The server builds the snapshot from a fresh calculation. */
+export async function publishWeeklyStatus(id: string, weekOf: string, etag: string) {
+  return result(
+    await http.post(`/projects/${id}/weekly-status/${weekOf}/publish`, undefined, ifMatch(etag)),
+  );
 }

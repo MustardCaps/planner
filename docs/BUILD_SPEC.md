@@ -917,6 +917,46 @@ planner.config.example.json   LICENSE   CHANGELOG.md   README.md
   backup into an empty store.
 - Tag **v1.0.0** in the core once this phase passes.
 
+**Decisions made while building Phase 7** (where the rules above left room):
+- *Weekly Status.* A week runs Monday to Sunday and is keyed by its Monday (`weekOf`). "Draft this week" and
+  "Draft last week" create the entry and pre-fill the three text sections from the facts (tasks finished and
+  started that week, slips against the baseline, new and escalated RAID items, and a line when the launch is
+  later than its target). The facts block above the text is live while the entry is a draft. New and escalated
+  RAID items come from History, by the UTC date of the change, because RAID items don't record when they were
+  added.
+- *Publish* is `POST /projects/:id/weekly-status/:weekOf/publish` (owner, editors, admins, `If-Match`). The server
+  calculates the facts afresh and stores `snapshot = { facts, sections, publishedBy, publishedAt }`. A published
+  week is frozen: a `PUT` that publishes, changes or drops one gets 403 naming "weeklyStatus (published
+  snapshot)". There is no unpublish; a correction goes in a later week. Only drafts can be deleted. The Publish
+  button waits until edits have saved, like the baseline buttons.
+- *Copy*: "Copy as markdown" writes plain markdown. "Copy for email" writes HTML plus a plain-text version to the
+  clipboard, so it pastes cleanly into mail and chat tools.
+- *History tab.* One row per field change, newest first, with who, when, how (`ui`, `mcp`, `chatbot`, `import`),
+  what, was and now. Task, milestone and RAID ids show their current code; one that has since been deleted shows
+  a short id. Filters: who, how, what (the part of the plan) and free text.
+- *Admin* (`/admin`, admins only, in the top bar only for admins). Planner admins are the config's aliases and
+  group **plus** the extra aliases stored in `admin/settings.json`; config admins can't be removed here. The
+  health threshold (Red after N working days, 0 to 60) is saved with the settings, which re-schedules every
+  project. Settings saves use the file's ETag. Restoring from the trash moves the file back under the same id,
+  raises the revision, and records "deleted → restored" in History.
+- *Archives* are plain zip files (written with Node's zlib, no extra dependency). A full backup is
+  `planner-backup.json` (a manifest) plus one file per document, named by its storage key. It covers `projects/`
+  (including the index), `trash/`, `history/`, `team/` and `admin/`, and nothing else.
+- *Restore validation* checks the manifest, every document against its schema, that nothing in the archive was
+  written by a newer version, that each History line belongs to its project, that every History file's project
+  exists, and that every project owner and every time-off person is in the people list. It lists all the problems
+  at once and writes nothing if there is one. Document versions: only `schemaVersion` 1 exists, so there are no
+  migrations to run yet.
+- *Restore steps* follow the spec. What isn't in the archive moves to `pre-restore/<timestamp>/` **including
+  `computed/` and `previews/`**, so nothing is lost; `computed/` and the index are then rebuilt. `--drain-seconds`
+  overrides `restore.drainSeconds`. `--config <file>` points either command at another deployment's config.
+- *Shareable export* is `planner-share.json`, `people.json` (alias and name), `time-off.json` (alias, dates and
+  "counts as unavailable" only) and `projects/<id>.json` with editors and viewers emptied. Importing needs
+  `--as <alias>`: each project gets a new id, revision 1, that person as owner, `via: import` in History, and its
+  own `isPrivate` setting. People the plan needs who aren't on the team are added with no email, and their time off
+  as type "Other" with no note. Nothing is overwritten; importing twice adds two copies.
+- v1.0.0 is tagged by the person who owns the repository, after merging this phase.
+
 ## Phase 8 — Deployment kit (generic, in the core)
 
 Make deploying to any organization a repeatable, documented process. Nothing here names a real

@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { applyActuals, CycleError } from '@planner/scheduler';
-import { ConflictError, type Storage } from '@planner/adapters';
+import { applyActuals } from '@planner/scheduler';
 import {
   applyPlanFields,
   canChangeSharing,
@@ -8,6 +7,7 @@ import {
   canEditPlan,
   canView,
   forbiddenPlanBodyField,
+  forbiddenStatusChange,
   type Actor,
 } from '@planner/permissions';
 import {
@@ -17,35 +17,25 @@ import {
   createProjectInput,
   project as projectSchema,
   sharingInput,
-  type Change,
   type ComputedDoc,
   type HistoryLine,
   type Project,
   type ProjectCard,
 } from '@planner/schema';
-import type { Clock } from '../clock.js';
 import { diff } from '../diff.js';
 import { HttpError } from '../errors.js';
 import { keys } from '../keys.js';
 import type { Scope } from './calendar.js';
-import { ComputedStore, type ComputedOptions } from './computedStore.js';
 import { snapshotOf, withActiveBaseline, withNewBaseline, withoutBaseline } from './baselines.js';
-import { HistoryStore } from './historyStore.js';
-import { IndexStore } from './indexStore.js';
+import { ignoreFailure, ProjectBase, type Saved, type Via } from './projectBase.js';
+import { publishStatus } from './statusPublisher.js';
 
-export interface Saved {
-  project: Project;
-  etag: string;
-  /** Things that didn't block the save but will be repaired on the next read. */
-  warnings: string[];
-}
 export interface Loaded {
   project: Project;
   etag: string;
   computed: ComputedDoc;
 }
 
-type Via = Project['lastChange']['via'];
 const uniq = (xs: string[]) => [...new Set(xs)];
 const initials = (name: string) =>
   name
@@ -57,37 +47,11 @@ const initials = (name: string) =>
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 4) || 'PRJ';
 
-async function ignoreFailure(work: () => Promise<unknown>): Promise<void> {
-  try {
-    await work();
-  } catch {
-    /* derived data: repaired on the next read */
-  }
-}
-
 /**
  * Project saves, per the spec: the project file is the commit point. Calculated dates, History and
  * the project list are derived from it, written after it, and repaired on read if a write is lost.
  */
-export class ProjectService {
-  private readonly history: HistoryStore;
-  private readonly index: IndexStore;
-  private readonly computed: ComputedStore;
-
-  constructor(
-    private readonly storage: Storage,
-    private readonly clock: Clock,
-    options: ComputedOptions,
-  ) {
-    this.history = new HistoryStore(storage);
-    this.computed = new ComputedStore(storage, clock, options);
-    this.index = new IndexStore(
-      storage,
-      clock,
-      async (p) => (await this.computed.forProject(p)).project,
-    );
-  }
-
+export class ProjectService extends ProjectBase {
   // ---------- reads ----------
 
   /** The index supplies candidates and card details; the project file decides who sees a card. */
@@ -202,6 +166,9 @@ export class ProjectService {
         403,
         `Only the owner or an admin can change "${forbidden}"; use the sharing route`,
       );
+    const frozen = forbiddenStatusChange(project.weeklyStatus, input.weeklyStatus);
+    if (frozen)
+      throw new HttpError(403, `"${frozen}" can only be changed through the publish route`);
     if (
       'baselines' in input &&
       JSON.stringify(input.baselines) !== JSON.stringify(project.baselines)
@@ -310,6 +277,38 @@ export class ProjectService {
     await ignoreFailure(() => this.index.remove(id));
   }
 
+  publishStatus(actor: Actor, id: string, weekOf: string, ifMatch: string | undefined) {
+    return publishStatus(this, actor, id, weekOf, ifMatch);
+  }
+
+  /** Admins only (checked by the caller): moves a deleted project back and records it in History. */
+  async restoreFromTrash(actor: Actor, id: string): Promise<void> {
+    await this.assertNotRestoring();
+    const doc = await this.storage.get(keys.trash(id));
+    if (!doc) throw new HttpError(404, 'Not in the trash');
+    if (await this.storage.get(keys.project(id)))
+      throw new HttpError(409, 'A project with that id already exists');
+    const trashed = projectSchema.parse(JSON.parse(doc.data));
+    const revision = trashed.revision + 1;
+    const restored: Project = {
+      ...trashed,
+      revision,
+      deletedAt: null,
+      lastChange: {
+        revision,
+        by: actor.alias,
+        at: this.clock.now(),
+        via: 'ui',
+        changes: [{ path: '', old: 'deleted', new: 'restored' }],
+      },
+    };
+    await this.storage.put(keys.project(id), JSON.stringify(restored, null, 2), {
+      ifNoneMatch: '*',
+    });
+    await this.storage.delete(keys.trash(id));
+    await this.afterCommit(restored);
+  }
+
   /**
    * After a team change, recalculates the stored results of the affected projects as the system
    * (never as the person who made the change, and without revealing anything about them to that
@@ -335,100 +334,5 @@ export class ProjectService {
 
   rebuildIndex(): Promise<void> {
     return this.index.rebuild();
-  }
-
-  // ---------- internals ----------
-
-  private async load(id: string): Promise<{ project: Project; etag: string } | null> {
-    const doc = await this.storage.get(keys.project(id));
-    return doc ? { project: projectSchema.parse(JSON.parse(doc.data)), etag: doc.etag } : null;
-  }
-
-  /** 404 for missing, deleted, or private-and-not-yours: never reveal that it exists. */
-  private async loadVisible(actor: Actor, id: string) {
-    const loaded = await this.load(id);
-    if (!loaded || loaded.project.deletedAt || !canView(actor, loaded.project))
-      throw new HttpError(404, 'Project not found');
-    return loaded;
-  }
-
-  private async loadForWrite(
-    actor: Actor,
-    id: string,
-    ifMatch: string | undefined,
-    allowed: (a: Actor, p: Project) => boolean,
-  ) {
-    const loaded = await this.loadVisible(actor, id);
-    if (!allowed(actor, loaded.project))
-      throw new HttpError(403, 'You do not have permission to do that');
-    if (!ifMatch) throw new HttpError(428, 'If-Match header required');
-    if (ifMatch !== loaded.etag) throw new HttpError(409, 'Someone else changed this project');
-    return loaded;
-  }
-
-  /** Repair History, bump the revision, write the commit point, then the derived data. */
-  private async commit(
-    actor: Actor,
-    project: Project,
-    etag: string,
-    next: Project,
-    changes: Change[],
-    via: Via,
-  ): Promise<Saved> {
-    if (changes.length === 0) return { project, etag, warnings: [] };
-    await ignoreFailure(() => this.history.repair(project)); // finish a previous interrupted save first
-    const revision = project.revision + 1;
-    const saved = projectSchema.parse({
-      ...next,
-      revision,
-      lastChange: { revision, by: actor.alias, at: this.clock.now(), via, changes },
-    });
-    await this.assertNotRestoring();
-    try {
-      const { etag: newEtag } = await this.storage.put(
-        keys.project(project.id),
-        JSON.stringify(saved, null, 2),
-        { ifMatch: etag },
-      );
-      // ---- commit point passed: nothing below may fail the save ----
-      return { project: saved, etag: newEtag, warnings: await this.afterCommit(saved) };
-    } catch (e) {
-      if (e instanceof ConflictError) throw new HttpError(409, 'Someone else changed this project');
-      throw e;
-    }
-  }
-
-  private async afterCommit(project: Project): Promise<string[]> {
-    const warnings: string[] = [];
-    const attempt = async (label: string, work: () => Promise<unknown>) => {
-      try {
-        await work();
-      } catch {
-        warnings.push(`${label} will be repaired on the next read`);
-      }
-    };
-    let summary: Awaited<ReturnType<ComputedStore['forProject']>>['project'] | null = null;
-    await attempt('Calculated dates', async () => {
-      summary = (await this.computed.forProject(project)).project;
-    });
-    await attempt('History', () => this.history.append(project));
-    await attempt('The project list', () =>
-      this.index.upsert(this.index.entryFor(project, summary), false),
-    );
-    return warnings;
-  }
-
-  /** A plan whose tasks depend on each other in a loop can't be scheduled, so it can't be saved. */
-  private async assertSchedulable(p: Project): Promise<void> {
-    try {
-      await this.computed.validate(p);
-    } catch (e) {
-      if (e instanceof CycleError) throw new HttpError(400, e.message);
-      throw e;
-    }
-  }
-
-  private async assertNotRestoring(): Promise<void> {
-    if (await this.storage.get(keys.restoreMarker)) throw new HttpError(503, 'Restore in progress');
   }
 }

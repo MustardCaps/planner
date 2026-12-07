@@ -71,3 +71,23 @@ export function applyPlanFields<T extends Record<string, unknown>>(
   for (const field of PLAN_FIELDS) if (field in body) next[field] = body[field];
   return next as T;
 }
+
+/**
+ * A published weekly status is frozen and server-owned. A request may add or edit drafts, but it
+ * can't publish one, change a published one, or drop it. Returns the field name to refuse, or null.
+ */
+export function forbiddenStatusChange(stored: unknown, body: unknown): string | null {
+  if (!Array.isArray(body)) return null;
+  const was = Array.isArray(stored) ? (stored as Record<string, unknown>[]) : [];
+  const now = body as Record<string, unknown>[];
+  for (const entry of was) {
+    if (entry.published !== true) continue;
+    const same = now.find((e) => e.weekOf === entry.weekOf);
+    if (!same || JSON.stringify(same) !== JSON.stringify(entry))
+      return 'weeklyStatus (published snapshot)';
+  }
+  const newlyPublished = now.some(
+    (e) => e.published === true && !was.some((w) => w.weekOf === e.weekOf && w.published === true),
+  );
+  return newlyPublished ? 'weeklyStatus (published snapshot)' : null;
+}

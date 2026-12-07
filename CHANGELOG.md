@@ -35,3 +35,7 @@ copies upgrade by merging a tag.
 - Phase 6: Resources tab (per-person capacity, available days, remaining effort, allocation, missing estimates and
   a weekly load heatmap; click a person for their tasks) and RAID tab (risks and issues, decisions and
   assumptions, external dependencies; severity, filters, add/edit/delete).
+- Phase 7: Weekly Status (draft from the plan, edit, publish a frozen snapshot, copy as markdown or email HTML);
+  History tab with filters; Admin page (extra planner admins, health threshold, trash with restore, Rebuild
+  index); `npm run export` and `npm run import` for full backups, restore into an empty store (with the
+  restore marker, `--force`, validation and `pre-restore/`), and shareable exports of chosen projects.

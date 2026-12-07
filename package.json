@@ -17,6 +17,8 @@
     "format": "prettier --write .",
     "seed": "tsx scripts/seed.ts",
     "reindex": "tsx scripts/reindex.ts",
+    "export": "tsx scripts/export.ts",
+    "import": "tsx scripts/import.ts",
     "reset": "tsx scripts/reset.ts && tsx scripts/seed.ts",
     "dev:api": "tsx watch --clear-screen=false apps/api/src/main.ts",
     "start": "node apps/api/dist/main.js",

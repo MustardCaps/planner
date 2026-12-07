@@ -1,5 +1,5 @@
 import { canEditPlan } from '@planner/permissions';
-import type { Project } from '@planner/schema';
+import type { Project, StatusSections } from '@planner/schema';
 import { useCalendar } from '@/features/calendar/useCalendar';
 import { useMe, usePublicConfig } from '@/features/session/useSession';
 import { useProjectForSharing } from '@/features/sharing/useSharing';
@@ -10,6 +10,11 @@ import {
   type RaidCategory,
   type RaidItem,
 } from '@/features/raid/raidEdits';
+import {
+  addWeeklyStatus,
+  deleteWeeklyDraft,
+  updateWeeklySections,
+} from '@/features/weekly/weeklyEdits';
 import { useAutosave } from './useAutosave';
 import {
   addMember,
@@ -113,6 +118,11 @@ export function usePlanEditor(projectId: string) {
       edit((p) => addRaid(p, category, patch)),
     updateRaid: (id: string, patch: Partial<RaidItem>) => edit((p) => updateRaid(p, id, patch)),
     deleteRaid: (id: string) => edit((p) => deleteRaid(p, id)),
+    addWeeklyStatus: (weekOf: string, sections: StatusSections) =>
+      edit((p) => addWeeklyStatus(p, weekOf, sections)),
+    updateWeeklySections: (weekOf: string, patch: Partial<StatusSections>) =>
+      edit((p) => updateWeeklySections(p, weekOf, patch)),
+    deleteWeeklyDraft: (weekOf: string) => edit((p) => deleteWeeklyDraft(p, weekOf)),
   };
 }
 export type PlanEditor = ReturnType<typeof usePlanEditor>;

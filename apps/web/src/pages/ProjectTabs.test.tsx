@@ -17,6 +17,7 @@ let stored: Project;
 let saved: Project[] = [];
 let posted: { path: string; body: unknown; ifMatch: string | null }[] = [];
 let deleted = false;
+let history: unknown[] = [];
 
 const people = ['avery', 'blake', 'casey', 'dana', 'eve'].map((alias) => ({
   alias,
@@ -70,6 +71,45 @@ const server = setupServer(
     };
     return HttpResponse.json({ project: stored, warnings: [] }, { headers: { ETag: '"e3"' } });
   }),
+  http.get('/api/projects/p1/history', () => HttpResponse.json({ history })),
+  http.post('/api/projects/p1/weekly-status/:week/publish', async ({ request, params }) => {
+    posted.push({
+      path: `publish ${String(params.week)}`,
+      body: null,
+      ifMatch: request.headers.get('if-match'),
+    });
+    stored = {
+      ...stored,
+      weeklyStatus: stored.weeklyStatus.map((w) =>
+        w.weekOf === params.week
+          ? {
+              ...w,
+              draft: false,
+              published: true,
+              snapshot: {
+                facts: {
+                  weekOf: w.weekOf,
+                  health: 'green',
+                  healthReason: 'Green: no health rule fired',
+                  percentComplete: 10,
+                  launch: { forecast: null, kind: 'none', target: null, varianceWd: null },
+                  milestones: [],
+                  finished: [],
+                  started: [],
+                  slips: [],
+                  newRaid: [],
+                  escalatedRaid: [],
+                },
+                sections: w.sections,
+                publishedBy: 'avery',
+                publishedAt: '2026-12-07T11:00:00Z',
+              },
+            }
+          : w,
+      ),
+    };
+    return HttpResponse.json({ project: stored, warnings: [] }, { headers: { ETag: '"e4"' } });
+  }),
   http.delete('/api/projects/p1', ({ request }) => {
     deleted = request.headers.get('if-match') === '"e1"';
     return new HttpResponse(null, { status: 204 });
@@ -86,6 +126,7 @@ beforeEach(() => {
   saved = [];
   posted = [];
   deleted = false;
+  history = [];
   usePlanDraft.getState().discard();
 });
 
@@ -355,5 +396,104 @@ describe('Resources tab', () => {
     open('resources');
     await user.click(await screen.findByRole('button', { name: 'Blake' }));
     expect(await screen.findByLabelText('Owner')).toHaveValue('blake');
+  });
+});
+
+describe('Weekly Status tab', () => {
+  it('drafts the week from the plan, saves what you type, and publishes it', async () => {
+    const user = userEvent.setup();
+    open('weekly-status');
+    await user.click(await screen.findByRole('button', { name: 'Draft this week' }));
+    expect(await screen.findByRole('heading', { name: 'Week of Mon 12/7' })).toBeInTheDocument();
+    const highlights = screen.getByLabelText('Highlights');
+    await user.type(highlights, 'Shipped the beta');
+    await vi.waitFor(() => expect(saved.length).toBeGreaterThan(0), { timeout: 4000 });
+    expect(saved.at(-1)!.weeklyStatus[0]).toMatchObject({
+      weekOf: '2026-12-07',
+      draft: true,
+      published: false,
+    });
+    expect(saved.at(-1)!.weeklyStatus[0]!.sections.highlights).toContain('Shipped the beta');
+
+    await screen.findByText('All changes saved');
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByText(/Published 2026-12-07 by avery/)).toBeInTheDocument();
+    expect(posted[0]).toMatchObject({ path: 'publish 2026-12-07' });
+    expect(posted[0]!.ifMatch).toMatch(/^"/);
+    // A published week is frozen.
+    expect(screen.getByLabelText('Highlights')).toHaveAttribute('readonly');
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+  });
+
+  it('only offers each week once', async () => {
+    const user = userEvent.setup();
+    open('weekly-status');
+    await user.click(await screen.findByRole('button', { name: 'Draft this week' }));
+    expect(await screen.findByRole('button', { name: 'Draft this week' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Draft last week' })).toBeEnabled();
+  });
+
+  it('is read-only for a viewer', async () => {
+    me = { alias: 'casey', name: 'Casey', email: 'c@example.test', isAdmin: false };
+    stored = {
+      ...testProject(),
+      weeklyStatus: [
+        {
+          weekOf: '2026-12-07',
+          draft: true,
+          published: false,
+          sections: { highlights: 'x', lowlights: '', asks: '' },
+          snapshot: null,
+        },
+      ],
+    };
+    open('weekly-status');
+    expect(await screen.findByRole('heading', { name: 'Week of Mon 12/7' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Draft this week' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Highlights')).toHaveAttribute('readonly');
+  });
+});
+
+describe('History tab', () => {
+  const line = (revision: number, by: string, via: string, changes: object[]) => ({
+    projectId: 'p1',
+    revision,
+    by,
+    at: `2026-12-0${revision}T10:00:00Z`,
+    via,
+    changes,
+  });
+
+  it('lists changes newest first, with names for tasks, and filters them', async () => {
+    const user = userEvent.setup();
+    const t = testProject().tasks[0]!;
+    history = [
+      line(1, 'avery', 'ui', [{ path: '', old: null, new: 'created' }]),
+      line(2, 'blake', 'ui', [{ path: `tasks[${t.id}].loe`, old: 2, new: 5 }]),
+      line(3, 'avery', 'mcp', [{ path: 'description', old: '', new: 'Hello' }]),
+    ];
+    open('history');
+    const rows = await screen.findAllByRole('row');
+    expect(rows[1]).toHaveTextContent('Description');
+    expect(rows[1]).toHaveTextContent('mcp');
+    expect(screen.getByText(`Task ${t.code} · Estimate`)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Who'), 'blake');
+    expect(screen.queryByText('Description')).not.toBeInTheDocument();
+    expect(screen.getByText(`Task ${t.code} · Estimate`)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Who'), '');
+    await user.selectOptions(screen.getByLabelText('How'), 'mcp');
+    expect(screen.getAllByRole('row')).toHaveLength(2);
+    await user.selectOptions(screen.getByLabelText('How'), '');
+    await user.type(screen.getByLabelText('Search'), 'created');
+    expect(screen.getAllByRole('row')).toHaveLength(2);
+  });
+
+  it('is open to a viewer', async () => {
+    me = { alias: 'casey', name: 'Casey', email: 'c@example.test', isAdmin: false };
+    history = [line(1, 'avery', 'ui', [{ path: '', old: null, new: 'created' }])];
+    open('history');
+    expect(await screen.findByRole('table', { name: 'History' })).toBeInTheDocument();
   });
 });
