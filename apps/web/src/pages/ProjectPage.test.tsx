@@ -90,7 +90,7 @@ describe('the project page', () => {
     const user = userEvent.setup();
     open();
     expect(await screen.findByRole('link', { name: 'Work Plan' })).toBeInTheDocument();
-    await user.click(screen.getByRole('link', { name: 'RAID' }));
+    await user.click(screen.getByRole('link', { name: 'Weekly Status' }));
     expect(screen.getByText(/isn’t built yet/)).toBeInTheDocument();
   });
 });

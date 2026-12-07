@@ -32,3 +32,6 @@ copies upgrade by merging a tag.
   (health, launch forecast against target and baseline, milestones, top risks, warnings, slips);
   Settings tab (details, members and capacity, sharing, baselines, delete project); baseline routes in the
   API; project cards show "±N wd vs baseline".
+- Phase 6: Resources tab (per-person capacity, available days, remaining effort, allocation, missing estimates and
+  a weekly load heatmap; click a person for their tasks) and RAID tab (risks and issues, decisions and
+  assumptions, external dependencies; severity, filters, add/edit/delete).

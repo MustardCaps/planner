@@ -880,6 +880,23 @@ planner.config.example.json   LICENSE   CHANGELOG.md   README.md
 - **Done when**: giving one person two overlapping full-capacity tasks shows over 100% in that
   week's heatmap cell and an over-allocation warning. A High-severity open issue turns health Red.
 
+**Decisions made while building Phase 6** (where the rules above left room):
+- Resources window: today to the launch forecast date (just today if the forecast is already past). With no
+  launch forecast there is no window, so available days and allocation show "—", and the heatmap is empty.
+- Per person: *available days* = capacity × their working days in the window (their time off counts);
+  *remaining effort* = remaining (else estimate) summed over their tasks that aren't Done; *allocation* =
+  remaining ÷ available; *missing estimates* = their open tasks with neither. Heatmap cells follow "Load"
+  (effort that week ÷ available that week): over 100% is red, 80–100% amber. Clicking a name opens the Work Plan
+  filtered to that person.
+- RAID codes are per category: `R-1` (risks and issues), `D-1` (decisions and assumptions), `X-1`
+  (external dependencies); the next number is one more than the highest used, so deleted numbers aren't reused.
+- Types: Risk or Issue; Decision or Assumption; Dependency. Statuses: Open, Mitigating, Resolved, Closed (risks);
+  Open, Decided, Validated, Invalid, Closed (decisions); Open, At risk, Delivered, Cancelled (dependencies).
+  Closed, Resolved, Done and Cancelled count as closed. Status stays a plain string in the file.
+- Probability, mitigation, trigger and Escalated are for risks and issues only; an Issue has no probability
+  (its severity is its impact). Items sort by severity, then code; closed items are hidden until "Show closed".
+- Deleting a task removes it from every item's related tasks.
+
 ## Phase 7 — Weekly Status, History, Admin, export/import
 
 - **Weekly Status**: one entry per week. "Draft this week" pre-fills from data: health and its

@@ -92,6 +92,10 @@ export function deleteTask(project: Project, taskId: string): Project {
     tasks: project.tasks
       .filter((t) => t.id !== taskId)
       .map((t) => ({ ...t, predecessorIds: t.predecessorIds.filter((p) => p !== taskId) })),
+    raid: project.raid.map((r) => ({
+      ...r,
+      relatedTaskIds: r.relatedTaskIds.filter((id) => id !== taskId),
+    })),
   };
 }
 
