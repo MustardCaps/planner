@@ -1,3 +1,4 @@
+export { applyActuals } from './actuals.js';
 export { calculate } from './calculate.js';
 export { HORIZON_YEARS, WorkCalendar, type CalendarConfig } from './calendar.js';
 export { CycleError } from './graph.js';

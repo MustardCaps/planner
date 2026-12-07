@@ -23,7 +23,7 @@ export function ProjectCard({ card, me, onShare }: Props) {
     <li className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
       <div>
         <h2 className="flex items-center gap-2 font-medium">
-          <Link to={`/projects/${card.id}/summary`} className="hover:underline">
+          <Link to={`/projects/${card.id}/work-plan`} className="hover:underline">
             {card.name}
           </Link>
           {card.isPrivate && (

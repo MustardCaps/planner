@@ -16,6 +16,7 @@ const publicConfig = z.object({
     scope: z.string().optional(),
   }),
   directory: z.object({ searchable: z.boolean() }),
+  workWeek: z.array(z.number()).min(1),
   devUsers: z.array(z.object({ alias: z.string(), name: z.string() })),
   today: z.string(),
 });

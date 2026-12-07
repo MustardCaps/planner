@@ -806,6 +806,32 @@ planner.config.example.json   LICENSE   CHANGELOG.md   README.md
   Legend below the chart.
 - Edits re-run the scheduler in the browser immediately, using the server's `today`; save
   persists.
+
+**Decisions made while building Phase 4:**
+- The project page has all eight tabs. Only Work Plan has content; the others say which phase builds
+  them. Until Summary exists (Phase 5), project cards open the Work Plan, and an unknown tab goes there.
+- `GET /config/public` now includes `workWeek`, so the browser can run the same scheduler as the server.
+  It takes holidays, time off and blocked windows from `GET /calendar` (which is why a person who only
+  sees "Unavailable" is enough).
+- `applyActuals` (actual dates from status changes) moved into `packages/scheduler` so the browser applies
+  the same rule as the server.
+- Edits go into a draft held in the browser (Zustand), on top of the saved plan. The draft remembers the
+  ETag it started from; a refetch never changes it. Autosave sends the draft 0.8 s after the last edit,
+  one save at a time. A 409 opens a dialog whose only action is Reload, which discards the draft.
+  After a failed autosave the header shows a Save button.
+- Task panel: every valid change applies at once; a half-filled value (a pinned date with no date)
+  waits until it is valid. It is a drawer over the right edge so the chart keeps its width. Viewers see
+  the panel read-only.
+- The predecessor search leaves out tasks that wait on this one, so a loop can't be made from the UI. The
+  server still rejects loops.
+- Choosing an owner who isn't on the project adds them as a member at full capacity. Capacity is managed
+  on the Resources tab (Phase 6).
+- Task codes use the next free number in the workstream. Moving a task to another workstream keeps its code.
+- Dragging a bar moves it in whole days and pins its start; holding Shift pins its end. Without a pointer, use
+  the Start/End date fields in the panel.
+- Grouping by milestone lists a task under each milestone it is linked to. The baseline picker arrives with
+  baselines in Phase 5; an active baseline already draws ghost bars.
+- An error boundary wraps every page (message and Reload button; details go to the console only).
 - **Done when**: an editor adds three tasks with dependencies and estimates and sees dates appear
   in the grid and Gantt. Removing one estimate turns the dependents into "Earliest possible" or
   "No forecast" with reasons. A viewer can't edit anything.

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { CycleError } from '@planner/scheduler';
+import { applyActuals, CycleError } from '@planner/scheduler';
 import { ConflictError, type Storage } from '@planner/adapters';
 import {
   applyPlanFields,
@@ -26,7 +26,6 @@ import type { Clock } from '../clock.js';
 import { diff } from '../diff.js';
 import { HttpError } from '../errors.js';
 import { keys } from '../keys.js';
-import { applyActuals } from './actuals.js';
 import type { Scope } from './calendar.js';
 import { ComputedStore, type ComputedOptions } from './computedStore.js';
 import { HistoryStore } from './historyStore.js';
