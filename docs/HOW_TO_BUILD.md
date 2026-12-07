@@ -5,7 +5,7 @@ your team. It's the same app in both places; only the config changes.
 
 ## 1. One-time setup
 
-1. Install **Node.js 20 or newer** (`node -v` to check) and **git**.
+1. Install **Node.js 24** (22.22 or newer also works) (`node -v` to check) and **git**.
 2. Install **VS Code**, then open this folder: `File → Open Folder… → planner`.
 3. VS Code will offer to install the recommended extensions. Click **Install All**
    (ESLint, Prettier, Tailwind, Vitest, Playwright, Claude Code).
