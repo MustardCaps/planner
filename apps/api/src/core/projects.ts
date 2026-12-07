@@ -27,6 +27,7 @@ import { diff } from '../diff.js';
 import { HttpError } from '../errors.js';
 import { keys } from '../keys.js';
 import { applyActuals } from './actuals.js';
+import type { Scope } from './calendar.js';
 import { ComputedStore, type ComputedOptions } from './computedStore.js';
 import { HistoryStore } from './historyStore.js';
 import { IndexStore } from './indexStore.js';
@@ -269,6 +270,29 @@ export class ProjectService {
     await this.storage.put(keys.trash(id), JSON.stringify(trashed, null, 2));
     await ignoreFailure(() => this.history.append(trashed));
     await ignoreFailure(() => this.index.remove(id));
+  }
+
+  /**
+   * After a team change, recalculates the stored results of the affected projects as the system
+   * (never as the person who made the change, and without revealing anything about them to that
+   * person). Best effort: anything missed is repaired on the next read.
+   */
+  async recalculate(scope: Scope): Promise<void> {
+    await ignoreFailure(async () => {
+      const ctx = await this.computed.context();
+      for (const key of await this.storage.list('projects/')) {
+        if (key === keys.index || !key.endsWith('.json')) continue;
+        await ignoreFailure(async () => {
+          const raw = await this.storage.get(key);
+          const parsed = raw ? projectSchema.safeParse(JSON.parse(raw.data)) : null;
+          if (!parsed?.success || parsed.data.deletedAt) return;
+          const p = parsed.data;
+          if (scope !== 'all' && !p.members.some((m) => scope.members.includes(m.alias))) return;
+          const c = await this.computed.forProject(p, ctx);
+          await this.index.upsert(this.index.entryFor(p, c.project), true);
+        });
+      }
+    });
   }
 
   rebuildIndex(): Promise<void> {

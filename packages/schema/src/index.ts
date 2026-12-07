@@ -5,3 +5,4 @@ export * from './team.js';
 export * from './admin.js';
 export { Temporal, type PlainDate, type Instant } from './temporal.js';
 export * from './fixtures.js';
+export * from './calendarApi.js';
