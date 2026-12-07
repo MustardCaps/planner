@@ -200,7 +200,7 @@ reviewed.
 - Test what a user sees and does: Testing Library queries by role and label, the network mocked
   with MSW. Every bug fix comes with a regression test that fails without the fix.
 
-**API (`apps/api`)**: Node 20+, TypeScript, no web framework (handlers + host adapters), Zod,
+**API (`apps/api`)**: Node 22.22+ (24 recommended), TypeScript, no web framework (handlers + host adapters), Zod,
 built with `tsup`.
 
 **Repo-wide**
@@ -650,7 +650,7 @@ planner.config.example.json   LICENSE   CHANGELOG.md   README.md
 
 ## Phase 0 — Local environment
 
-1. Verify tools: `node -v` (want 20.x+), `git`, `gh`, a browser for Playwright. Give me exact
+1. Verify tools: `node -v` (want 24.x, or 22.22+), `git`, `gh`, a browser for Playwright. Give me exact
    install commands for anything missing.
 2. Create the repo locally with `LICENSE` (MIT), `.gitignore` (`node_modules/`, `.env`, `data/`,
    `planner.config.json`), `README.md` stub and `CHANGELOG.md`.

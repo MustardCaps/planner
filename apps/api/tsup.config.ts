@@ -5,7 +5,7 @@ export default defineConfig({
   entry: ['src/main.ts'],
   format: ['esm'],
   platform: 'node',
-  target: 'node20',
+  target: 'node22',
   outDir: 'dist',
   clean: true,
   noExternal: [/^@planner\//],
