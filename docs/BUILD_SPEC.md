@@ -148,6 +148,58 @@ MCP server ──► chatbot (Phases 9–10)
 - Dates: **Temporal** (through the shim in "Dates and time (Temporal)"); no `date-fns`, Moment
   or Day.js.
 
+### React conventions
+
+Rules for all code in `apps/web`. The ones marked *(lint)* fail `npm run lint`; the rest are
+reviewed.
+
+**Structure**
+- One component per file, about 150 lines. A component file over 200 lines fails lint *(lint)*.
+  Other source files stay under about 400 lines *(lint)*.
+- Organize by feature: `src/features/<name>/` holds that feature's components, hooks and tests.
+  Pages in `src/pages/` only assemble feature components. Shared, feature-free pieces live in
+  `src/components/`.
+- Logic lives in hooks (`use<Thing>.ts`); components describe the UI.
+- Files sit flat in their feature folder, with the test beside the file it covers
+  (`Modal.tsx`, `Modal.test.tsx`). No folder per component and no `index.ts` barrel files. A
+  component becomes a folder only when it grows past about five files of its own (subcomponents,
+  hooks, types), as a Gantt chart will.
+- Test by behavior, not one test per file: a page test also covers the small components it uses.
+  Give a separate test to reusable components with an accessibility contract (like `Modal`), hooks
+  with real logic, and pure helpers. Trivial display components need none.
+- Import project files through the `@/` alias (`@/features/...`), never `../`. Same-folder `./`
+  imports are fine.
+
+**State and data**
+- Derive values while rendering instead of storing them. Keep state as local as possible and lift
+  it only when two components need it.
+- Server data comes only through TanStack Query hooks. Components never call Axios *(lint)* and
+  never fetch in `useEffect`. Zustand holds UI-only state, never server data.
+- Query keys come from the factory in `src/api/keys.ts`. A query that can be idle (no id yet) uses
+  `skipToken` and its own key, never another query's key.
+- Forms use React Hook Form with a Zod schema as the single source of validation.
+
+**Effects and rendering**
+- `useEffect` is for syncing with something outside React (the page title, a timer, the sign-in
+  redirect). Never use it to compute values from other state. Dependency lists are complete
+  *(lint)*, and render functions stay pure *(lint)*.
+- List `key`s are stable ids, never the array index for anything that can reorder.
+- Don't add `useMemo` or `useCallback` without a measured reason.
+
+**Accessibility** *(partly lint: `jsx-a11y`)*
+- Use real elements: `<button>` for actions, a `<label>` for every input. No clickable `<div>`s.
+- Dialogs, menus, popovers and tooltips use Radix primitives; don't hand-roll focus handling.
+- Color is never the only signal; give icons an accessible name.
+
+**Errors and loading**
+- Every query shows loading, error and empty states; an error never renders as a blank page.
+- An **error boundary** wraps the routes, so one crashing component shows a message and a
+  "Reload" action instead of a blank page. It resets when the route changes and never shows stack
+  traces to users. Errors go to the browser console only (no telemetry). It is required from the
+  Work Plan page onward (Phase 4), where the UI gets complex.
+- Test what a user sees and does: Testing Library queries by role and label, the network mocked
+  with MSW. Every bug fix comes with a regression test that fails without the fix.
+
 **API (`apps/api`)**: Node 20+, TypeScript, no web framework (handlers + host adapters), Zod,
 built with `tsup`.
 

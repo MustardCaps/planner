@@ -11,3 +11,5 @@ data/
 .genericity-denylist
 .DS_Store
 *.log
+.e2e-data/
+.sso-data/

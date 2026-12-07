@@ -28,6 +28,13 @@ This repo is **Planner**, a self-scheduling team project planner. The full spec 
 - Frontend data: **Axios** (one client in `apps/web/src/api/client.ts`, typed functions per
   endpoint) + **TanStack Query** for all server state. Components never call Axios directly.
   **Zustand** for UI-only state. **TanStack Table** for grids. Gantt is custom SVG.
+- React: small files. One component per file, about 150 lines; ESLint fails a component file over
+  200 lines. Feature folders (`features/<name>/`), with pages only assembling pieces. Logic lives
+  in hooks (`use<Thing>.ts`), forms use React Hook Form + Zod, server data only through TanStack
+  Query hooks (never `useEffect` to fetch), derive values during render instead of storing them,
+  and prefer Radix primitives for dialogs and menus. Other source files stay under ~400 lines.
+- The full list is "React conventions" in `docs/BUILD_SPEC.md`.
+- In `apps/web`, import project files through the `@/` alias (`@/features/...`), never `../`.
 - `packages/scheduler` is pure: no I/O, no clock reads inside (pass `today` in).
 - Dates use **Temporal**, imported only from `packages/schema/src/temporal.ts` (native if present,
   else `temporal-polyfill`). `Temporal.PlainDate` in code, `YYYY-MM-DD` strings in storage and the

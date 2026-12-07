@@ -1,0 +1,20 @@
+import { Link, Outlet } from 'react-router-dom';
+import { UserSwitcher } from '@/features/session/UserSwitcher';
+import { usePublicConfig } from '@/features/session/useSession';
+
+export function AppShell() {
+  const { data } = usePublicConfig();
+  return (
+    <div className="min-h-screen">
+      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3">
+        <Link to="/projects" className="text-lg font-semibold text-accent">
+          {data?.org.shortName ?? 'Planner'} Planner
+        </Link>
+        <UserSwitcher />
+      </header>
+      <main className="mx-auto max-w-6xl px-6 py-6">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
