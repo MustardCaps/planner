@@ -95,8 +95,11 @@ MCP server ──► chatbot (Phases 9–10)
     `DELETE /projects/:id/baselines/:bid`.
   - Team: `GET /calendar`, `POST /calendar/time-off`, `PUT/DELETE /calendar/time-off/:id`,
     `PUT /calendar/holidays`, `PUT /calendar/blocked-windows`, `GET/POST /people`,
-    `PUT/DELETE /people/:alias`. (No whole-document `PUT /calendar`: `GET /calendar` hides
-    other people's notes, so a whole-document write would erase them.)
+    `PUT/DELETE /people/:alias`, `GET /people/search?q=` (the `directory` plug-in).
+    (No whole-document `PUT /calendar`: `GET /calendar` hides other people's notes, so a
+    whole-document write would erase them.) `PUT /calendar/holidays` and `PUT
+    /calendar/blocked-windows` replace the whole list, which is safe because only admins call them
+    and admins see everything.
   - Admin: `GET/PUT /settings`, `POST /admin/reindex`.
   - Previews and chat (Phases 9–10): `POST /previews`, `POST /previews/:id/apply`, `POST /chat`.
   - `GET /config/public` (branding, feature flags and the scheduling `today`).
@@ -274,8 +277,8 @@ point config at it. **Every implementation must pass that kind's contract test s
 | `storage` | `get(key) → {data, etag} \| null`, `put(key, data, {ifMatch?, ifNoneMatch?: '*'}) → {etag}` (throws `ConflictError`), `append(key, line)`, `list(prefix)`, `move(from, to)` | `fs`, `memory` (tests, with fault injection: fail the Nth write); examples: `azure-blob`, `s3`, `sharepoint`, `postgres` |
 | `host` | wraps the API core for a runtime | `local` (Node `http`; in `npm start` also serves `apps/web/dist/`), `container` (same + Dockerfile); examples: `azure-functions`, `aws-lambda` |
 | `auth` | `getUser(request) → {alias, name, email, groups[]}` | `dev-stub` (local only, refuses to run when `NODE_ENV=production`), `oidc` (validates JWTs from any OIDC provider — Entra ID, Okta, Google Workspace, Auth0 — by issuer/audience/JWKS from config), `header` (trusts a header set by a platform's built-in auth, behind an explicit flag) |
-| `directory` | `search(query) → people[]`, `get(alias)` | `manual` (People page only); example: `microsoft-graph` |
-| `holidays` | `forYear(year) → [{date, name}]` | `none`, `us-federal`, plus a data-file loader for any custom list |
+| `directory` | `searchable`, `search(query) → Promise<people[]>`, `get(alias) → Promise<person \| null>` | `manual` (not searchable: People page only); example: `microsoft-graph` |
+| `holidays` | `holidaysForYear(year) → Promise<[{date, name}]>` (dates are the days people are off) | `none`, `us-federal`, plus a data-file loader for any custom list |
 | `ai` | `chat(messages, tools) → response` | none until Phase 10; examples behind the same interface |
 
 The storage contract suite proves these guarantees, which "Saving, consistency and history"
@@ -768,6 +771,21 @@ planner.config.example.json   LICENSE   CHANGELOG.md   README.md
   admins can correct anyone's and manage holidays and blocked windows.
 - Changing people or the calendar re-schedules affected projects as in "Saving, consistency and
   history" (best effort right away, with repair on read; fine at team scale, no queue needed).
+**Decisions made while building Phase 3:**
+- `GET /calendar` returns `{ timeOff[], holidays[], blockedWindows[] }`. For anyone but the person
+  and admins, a time-off entry has no `type` and no `note`; `countsAsUnavailable` tells them whether
+  the person is unavailable (otherwise on call). The timeline labels such a bar "Unavailable" or "On call".
+- `holidays` lists the provider's holidays from last year to two years ahead, each marked `removed`
+  (an admin made it a working day) or `added` (an admin's own). The server stores only the admins'
+  additions and removals.
+- Time off is added for yourself; an admin may name another person, who must be on the People page.
+- A person's alias is lowercase letters, numbers, dots, dashes or underscores. Removing a person
+  leaves their time off and project memberships alone.
+- People and calendar writes are read-modify-write with the ETag and up to 5 retries, so two
+  simultaneous edits both land. Each is followed by a best-effort recalculation of the affected
+  projects (the person's projects for time off; all projects for holidays, blocked windows and people).
+- The Calendar timeline shows six weeks, from the current week, and moves three weeks at a time.
+- TanStack Table v8 is used (v9 has a different API).
 - **Done when**: a member adds PTO with a note. The seeded project's card forecast moves. A
   teammate sees the PTO dates but not the type or note. An admin sees all of it.
 

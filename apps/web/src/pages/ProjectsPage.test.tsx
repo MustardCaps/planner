@@ -44,6 +44,7 @@ const server = setupServer(
       org: { name: 'Example', shortName: 'Ex', logoUrl: null, theme: { accent: '#5b5bd6' } },
       features: { mcp: false, chatbot: false },
       auth: { adapter: 'dev-stub' },
+      directory: { searchable: false },
       devUsers: [],
       today: '2026-12-06',
     }),

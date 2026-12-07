@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { dateString } from '@planner/schema';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { Field } from '@/components/Field';
 import { parseAliases } from '@/lib';
 import { useCreateProject } from './useProjects';
 
@@ -74,27 +75,5 @@ export function NewProjectForm({ today, onDone }: { today: string; onDone: () =>
         {create.isPending ? 'Creating…' : 'Create project'}
       </button>
     </form>
-  );
-}
-
-function Field({
-  label,
-  error,
-  children,
-}: {
-  label: string;
-  error?: string | undefined;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="block text-sm">
-      <span className="mb-1 block font-medium">{label}</span>
-      {children}
-      {error && (
-        <span role="alert" className="mt-1 block text-red-700">
-          {error}
-        </span>
-      )}
-    </label>
   );
 }

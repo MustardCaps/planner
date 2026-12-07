@@ -1,10 +1,12 @@
 import {
   devStubAuth,
   FsStorage,
+  manualDirectory,
   MemoryStorage,
   noHolidays,
   oidcAuth,
   usFederalHolidays,
+  type DirectoryProvider,
   type HolidayProvider,
   type AuthAdapter,
   type Storage,
@@ -21,12 +23,14 @@ type Options = Record<string, unknown>;
 type StorageFactory = (options: Options) => Storage;
 type AuthFactory = (options: Options, storage: Storage) => AuthAdapter;
 type HolidayFactory = () => HolidayProvider;
+type DirectoryFactory = () => DirectoryProvider;
 
 /** A company plug-in module (under deploy/<company>/plugins/) default-exports one of these. */
 export interface Plugin {
   storage?: Record<string, StorageFactory>;
   auth?: Record<string, AuthFactory>;
   holidays?: Record<string, HolidayFactory>;
+  directory?: Record<string, DirectoryFactory>;
 }
 
 const storages: Record<string, StorageFactory> = {
@@ -38,6 +42,8 @@ const holidayProviders: Record<string, HolidayFactory> = {
   none: noHolidays,
   'us-federal': usFederalHolidays,
 };
+
+const directories: Record<string, DirectoryFactory> = { manual: manualDirectory };
 
 const auths: Record<string, AuthFactory> = {
   'dev-stub': (_o, storage) =>
@@ -60,6 +66,7 @@ export async function loadPlugins(config: Config): Promise<void> {
     Object.assign(storages, mod.default.storage);
     Object.assign(auths, mod.default.auth);
     Object.assign(holidayProviders, mod.default.holidays);
+    Object.assign(directories, mod.default.directory);
   }
 }
 
@@ -78,3 +85,5 @@ export const resolveAuth = (config: Config, storage: Storage): AuthAdapter =>
   pick('auth', auths, config.auth.adapter)(config.auth.options as Options, storage);
 export const resolveHolidays = (config: Config): HolidayProvider =>
   pick('holidays', holidayProviders, config.holidays.adapter)();
+export const resolveDirectory = (config: Config): DirectoryProvider =>
+  pick('directory', directories, config.directory.adapter)();

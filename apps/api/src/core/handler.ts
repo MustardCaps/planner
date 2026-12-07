@@ -9,7 +9,9 @@ import type { Clock } from '../clock.js';
 import { publicAuth, type Config } from '../config.js';
 import { HttpError } from '../errors.js';
 import { keys } from '../keys.js';
-import { resolveHolidays } from '../registry.js';
+import { resolveDirectory, resolveHolidays } from '../registry.js';
+import { CalendarService, type Scope } from './calendar.js';
+import { PeopleService } from './people.js';
 import { ProjectService } from './projects.js';
 
 export interface ApiRequest {
@@ -42,11 +44,15 @@ export interface ApiDeps {
 }
 
 export function createApi({ config, storage, clock, auth }: ApiDeps) {
+  const holidays = resolveHolidays(config);
   const projects = new ProjectService(storage, clock, {
     workWeek: config.calendar.workWeek,
-    holidays: resolveHolidays(config),
+    holidays,
     key: `${config.holidays.adapter}:${config.calendar.workWeek.join('')}`,
   });
+  const changed = (scope: Scope) => projects.recalculate(scope);
+  const calendar = new CalendarService(storage, clock, holidays, changed);
+  const team = new PeopleService(storage, resolveDirectory(config), changed);
 
   const actorFor = (user: AuthUser): Actor => ({
     alias: user.alias,
@@ -61,6 +67,47 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
     const ok =
       user.groups.some((g) => allowedGroups.includes(g)) || allowedEmails.includes(user.email);
     if (!ok) throw new HttpError(403, 'You are not allowed to use this tool');
+  }
+
+  /** People and calendar routes. Returns null when the path isn't one of them. */
+  async function teamRoutes(
+    method: string,
+    path: string,
+    req: ApiRequest,
+    actor: Actor,
+  ): Promise<ApiResponse | null> {
+    if (path === '/people' && method === 'GET') return json(200, await team.list());
+    if (path === '/people' && method === 'POST')
+      return json(201, { person: await team.add(req.body) });
+    if (path === '/people/search' && method === 'GET') {
+      const q = new URLSearchParams(req.path.split('?')[1] ?? '').get('q') ?? '';
+      return json(200, { searchable: team.searchable, results: await team.search(q) });
+    }
+    const person = path.match(/^\/people\/([^/]+)$/);
+    if (person && method === 'PUT')
+      return json(200, {
+        person: await team.update(actor, decodeURIComponent(person[1]!), req.body),
+      });
+    if (person && method === 'DELETE') {
+      await team.remove(actor, decodeURIComponent(person[1]!));
+      return json(204, null);
+    }
+
+    if (path === '/calendar' && method === 'GET') return json(200, await calendar.view(actor));
+    if (path === '/calendar/time-off' && method === 'POST')
+      return json(201, { timeOff: await calendar.addTimeOff(actor, req.body) });
+    const off = path.match(/^\/calendar\/time-off\/([^/]+)$/);
+    if (off && method === 'PUT')
+      return json(200, { timeOff: await calendar.updateTimeOff(actor, off[1]!, req.body) });
+    if (off && method === 'DELETE') {
+      await calendar.deleteTimeOff(actor, off[1]!);
+      return json(204, null);
+    }
+    if (path === '/calendar/holidays' && method === 'PUT')
+      return json(200, await calendar.setHolidays(actor, req.body));
+    if (path === '/calendar/blocked-windows' && method === 'PUT')
+      return json(200, await calendar.setBlockedWindows(actor, req.body));
+    return null;
   }
 
   async function route(req: ApiRequest): Promise<ApiResponse> {
@@ -79,6 +126,7 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
         org: config.org,
         features: config.features,
         auth: publicAuth(config),
+        directory: { searchable: team.searchable },
         today: clock.today(),
       });
     }
@@ -90,13 +138,8 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
 
     if (method === 'GET' && path === '/me') return json(200, { ...user, isAdmin: actor.isAdmin });
 
-    if (method === 'GET' && path === '/people') {
-      const doc = await storage.get(keys.people);
-      return json(
-        200,
-        doc ? peopleDoc.parse(JSON.parse(doc.data)) : { schemaVersion: 1, people: [] },
-      );
-    }
+    const routed = await teamRoutes(method, path, req, actor);
+    if (routed) return routed;
 
     if (path === '/projects') {
       if (method === 'GET') return json(200, { projects: await projects.list(actor) });
@@ -167,6 +210,8 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
     handle,
     authenticate: (headers: Record<string, string | undefined>) => auth.getUser(headers),
     projects,
+    calendar,
+    people: team,
   };
 }
 export type Api = ReturnType<typeof createApi>;

@@ -18,3 +18,7 @@ copies upgrade by merging a tag.
   actual dates from status changes; Projects cards show health, progress and the launch forecast;
   the "Customer Portal" demo project in `npm run seed`.
 - Fix: build-info files are no longer committed (a clean checkout failed `npm run typecheck`).
+- Phase 3: Team page (people, add and edit, directory search when a directory plug-in is
+  configured) and Calendar page (team timeline of time off and on-call, holidays, blocked windows);
+  time-off type and notes visible only to the person and admins; `directory` plug-in (`manual`)
+  with a contract suite; people and calendar changes re-schedule affected projects.

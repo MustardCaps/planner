@@ -15,6 +15,7 @@ const publicConfig = z.object({
     clientId: z.string().optional(),
     scope: z.string().optional(),
   }),
+  directory: z.object({ searchable: z.boolean() }),
   devUsers: z.array(z.object({ alias: z.string(), name: z.string() })),
   today: z.string(),
 });
