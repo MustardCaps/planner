@@ -1,0 +1,167 @@
+import { ConflictError, type Storage } from '@planner/adapters';
+import type { Actor } from '@planner/permissions';
+import { canRestoreOrReindex } from '@planner/permissions';
+import { peopleDoc } from '@planner/schema';
+import { ZodError } from 'zod';
+import type { AuthAdapter, AuthUser } from '@planner/adapters';
+import { requireUser } from '../auth.js';
+import type { Clock } from '../clock.js';
+import { publicAuth, type Config } from '../config.js';
+import { HttpError } from '../errors.js';
+import { keys } from '../keys.js';
+import { ProjectService } from './projects.js';
+
+export interface ApiRequest {
+  method: string;
+  path: string;
+  user: AuthUser | null;
+  body?: unknown;
+  headers: Record<string, string | undefined>;
+}
+export interface ApiResponse {
+  status: number;
+  body: unknown;
+  headers: Record<string, string>;
+}
+
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+): ApiResponse => ({ status, body, headers });
+const withEtag = (etag: string) => ({ etag: `"${etag}"` });
+const ifMatch = (h: Record<string, string | undefined>) =>
+  h['if-match']?.replace(/^W\//, '').replace(/"/g, '') || undefined;
+
+export interface ApiDeps {
+  config: Config;
+  storage: Storage;
+  clock: Clock;
+  auth: AuthAdapter;
+}
+
+export function createApi({ config, storage, clock, auth }: ApiDeps) {
+  const projects = new ProjectService(storage, clock);
+
+  const actorFor = (user: AuthUser): Actor => ({
+    alias: user.alias,
+    isAdmin:
+      config.admins.aliases.includes(user.alias) ||
+      (config.admins.group !== null && user.groups.includes(config.admins.group)),
+  });
+
+  function assertAllowedIn(user: AuthUser, actor: Actor) {
+    const { allowedGroups, allowedEmails } = config.access;
+    if (actor.isAdmin || (allowedGroups.length === 0 && allowedEmails.length === 0)) return;
+    const ok =
+      user.groups.some((g) => allowedGroups.includes(g)) || allowedEmails.includes(user.email);
+    if (!ok) throw new HttpError(403, 'You are not allowed to use this tool');
+  }
+
+  async function route(req: ApiRequest): Promise<ApiResponse> {
+    const method = req.method.toUpperCase();
+    const path = req.path.split('?')[0]!.replace(/\/+$/, '') || '/';
+
+    if (method === 'GET' && path === '/config/public') {
+      // Only the local dev-stub sign-in lists people, so the header switcher can offer them.
+      const people = config.auth.adapter === 'dev-stub' ? await storage.get(keys.people) : null;
+      return json(200, {
+        devUsers: people
+          ? peopleDoc
+              .parse(JSON.parse(people.data))
+              .people.map((p) => ({ alias: p.alias, name: p.name }))
+          : [],
+        org: config.org,
+        features: config.features,
+        auth: publicAuth(config),
+        today: clock.today(),
+      });
+    }
+
+    if (await storage.get(keys.restoreMarker)) throw new HttpError(503, 'Restore in progress');
+    const user = requireUser(req.user);
+    const actor = actorFor(user);
+    assertAllowedIn(user, actor);
+
+    if (method === 'GET' && path === '/me') return json(200, { ...user, isAdmin: actor.isAdmin });
+
+    if (method === 'GET' && path === '/people') {
+      const doc = await storage.get(keys.people);
+      return json(
+        200,
+        doc ? peopleDoc.parse(JSON.parse(doc.data)) : { schemaVersion: 1, people: [] },
+      );
+    }
+
+    if (path === '/projects') {
+      if (method === 'GET') return json(200, { projects: await projects.list(actor) });
+      if (method === 'POST') {
+        const saved = await projects.create(actor, req.body);
+        return json(
+          201,
+          { project: saved.project, warnings: saved.warnings },
+          withEtag(saved.etag),
+        );
+      }
+    }
+
+    if (method === 'POST' && path === '/admin/reindex') {
+      if (!canRestoreOrReindex(actor)) throw new HttpError(403, 'Admins only');
+      await projects.rebuildIndex();
+      return json(200, { ok: true });
+    }
+
+    const m = path.match(/^\/projects\/([^/]+)(?:\/(sharing|history))?$/);
+    if (m) {
+      const id = m[1]!;
+      const sub = m[2];
+      if (!sub && method === 'GET') {
+        const { project, etag, computed } = await projects.get(actor, id);
+        return json(200, { project, computed }, withEtag(etag));
+      }
+      if (!sub && method === 'PUT') {
+        const saved = await projects.savePlan(actor, id, req.body, ifMatch(req.headers));
+        return json(
+          200,
+          { project: saved.project, warnings: saved.warnings },
+          withEtag(saved.etag),
+        );
+      }
+      if (!sub && method === 'DELETE') {
+        await projects.remove(actor, id, ifMatch(req.headers));
+        return json(204, null);
+      }
+      if (sub === 'sharing' && method === 'PUT') {
+        const saved = await projects.saveSharing(actor, id, req.body, ifMatch(req.headers));
+        return json(
+          200,
+          { project: saved.project, warnings: saved.warnings },
+          withEtag(saved.etag),
+        );
+      }
+      if (sub === 'history' && method === 'GET')
+        return json(200, { history: await projects.historyOf(actor, id) });
+    }
+
+    throw new HttpError(404, 'Not found');
+  }
+
+  async function handle(req: ApiRequest): Promise<ApiResponse> {
+    try {
+      return await route(req);
+    } catch (e) {
+      if (e instanceof HttpError) return json(e.status, { error: e.message, details: e.details });
+      if (e instanceof ConflictError) return json(409, { error: 'Someone else changed this' });
+      if (e instanceof ZodError) return json(400, { error: 'Invalid request', details: e.issues });
+      console.error(e);
+      return json(500, { error: 'Something went wrong' });
+    }
+  }
+
+  return {
+    handle,
+    authenticate: (headers: Record<string, string | undefined>) => auth.getUser(headers),
+    projects,
+  };
+}
+export type Api = ReturnType<typeof createApi>;

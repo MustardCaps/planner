@@ -5,8 +5,8 @@ dependencies, and it works out every start and finish date from people's real av
 (working days, part-time capacity, PTO, holidays). Includes a Gantt chart, milestones, baselines,
 a resource view, a RAID log, weekly status reports, SSO sign-in and per-project sharing.
 
-> **Status:** not built yet. This repo currently holds the build spec and the instructions an AI
-> coding assistant follows to build it, one phase at a time.
+> **Status:** being built one phase at a time (see `docs/BUILD_SPEC.md`). Phase 1 is in place:
+> the app skeleton, sign-in, storage, and a Projects page with creating and sharing projects.
 
 ## What's here
 
@@ -19,13 +19,17 @@ a resource view, a RAID log, weekly status reports, SSO sign-in and per-project 
 | `.vscode/` | Recommended extensions and editor settings |
 | `planner.config.example.json` | Example configuration (copy to `planner.config.json`) |
 
-## Quick start (once Phase 1 is built)
+## Quick start
 
 ```bash
 npm install
-npm run seed     # demo data into ./data
-npm run dev      # app at http://localhost:5173
+npm run seed     # creates planner.config.json from the example, plus demo people and projects in ./data
+npm run dev      # app at http://localhost:5173 (API on :8787)
 ```
+
+Sign in as any of the invented demo people (avery is the admin). Other commands: `npm run dev:sso`
+(try the real sign-in flow against a mock identity provider), `npm test`, `npm run e2e`,
+`npm run lint`, `npm run typecheck`, `npm run build` then `npm start` (the production build on one port).
 
 Start with `docs/HOW_TO_BUILD.md`.
 

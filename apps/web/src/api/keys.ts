@@ -1,0 +1,8 @@
+/** Query-key factory: one place that names every cache entry. */
+export const keys = {
+  config: ['config'] as const,
+  me: ['me'] as const,
+  people: ['people'] as const,
+  projects: ['projects'] as const,
+  project: (id: string) => ['projects', id] as const,
+};

@@ -1,0 +1,18 @@
+{
+  "name": "@planner/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "dependencies": {
+    "@planner/adapters": "*",
+    "@planner/permissions": "*",
+    "@planner/schema": "*",
+    "jose": "^6.3.0",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "build": "tsup"
+  }
+}

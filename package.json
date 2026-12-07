@@ -1,0 +1,55 @@
+{
+  "name": "planner",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": "^22.22.2 || >=24.15.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc -b && tsc --noEmit -p apps/web",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "seed": "tsx scripts/seed.ts",
+    "reindex": "tsx scripts/reindex.ts",
+    "reset": "tsx scripts/reset.ts && tsx scripts/seed.ts",
+    "dev:api": "tsx watch --clear-screen=false apps/api/src/main.ts",
+    "start": "node apps/api/dist/main.js",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format:check": "prettier --check .",
+    "build": "npm run build -w @planner/web && npm run build -w @planner/api",
+    "e2e": "npm run build && playwright test",
+    "prepare": "husky",
+    "check:generic": "tsx scripts/check-generic.ts",
+    "dev": "concurrently -k -n api,web \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:web": "npm run dev -w @planner/web",
+    "dev:sso": "concurrently -k -n idp,api,web \"tsx scripts/dev-sso.ts\" \"PLANNER_CONFIG=tests/sso/planner.sso.config.json tsx watch --clear-screen=false apps/api/src/main.ts\" \"npm run dev:web\""
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.65.2",
+    "@tanstack/eslint-plugin-query": "^5.108.6",
+    "@types/node": "^26.6.11",
+    "concurrently": "^10.1.0",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
+    "oauth2-mock-server": "^9.3.0",
+    "prettier": "^3.10.2",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

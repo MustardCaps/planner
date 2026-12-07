@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": ".",
+    "types": ["node"],
+    "emitDeclarationOnly": true
+  },
+  "include": ["src", "contracts"],
+  "references": [{ "path": "../schema" }]
+}

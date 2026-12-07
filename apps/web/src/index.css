@@ -1,0 +1,17 @@
+@import 'tailwindcss';
+
+:root {
+  --accent: #5b5bd6;
+}
+
+@theme inline {
+  --color-accent: var(--accent);
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+.input {
+  @apply w-full rounded border border-slate-300 bg-white px-3 py-2;
+}

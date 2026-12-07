@@ -1,0 +1,18 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AppShell } from '@/components/AppShell';
+import { ProjectPage } from '@/pages/ProjectPage';
+import { ProjectsPage } from '@/pages/ProjectsPage';
+
+/** Everything behind sign-in. */
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<Navigate to="/projects" replace />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/projects/:id/*" element={<ProjectPage />} />
+        <Route path="*" element={<p className="text-slate-600">Page not found.</p>} />
+      </Route>
+    </Routes>
+  );
+}

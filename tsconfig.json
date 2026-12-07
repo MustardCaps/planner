@@ -1,0 +1,10 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/schema" },
+    { "path": "packages/permissions" },
+    { "path": "packages/scheduler" },
+    { "path": "packages/adapters" },
+    { "path": "apps/api" }
+  ]
+}
