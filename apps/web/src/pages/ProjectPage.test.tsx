@@ -86,12 +86,23 @@ const rowOf = async (text: string) =>
     .find((r) => within(r).queryByText(text))!;
 
 describe('the project page', () => {
-  it('shows the tabs, with the later ones saying they are not built yet', async () => {
-    const user = userEvent.setup();
+  it('shows all eight tabs', async () => {
     open();
-    expect(await screen.findByRole('link', { name: 'Work Plan' })).toBeInTheDocument();
-    await user.click(screen.getByRole('link', { name: 'Weekly Status' }));
-    expect(screen.getByText(/isn’t built yet/)).toBeInTheDocument();
+    const nav = await screen.findByRole('navigation', { name: 'Project sections' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual([
+      'Summary',
+      'Work Plan',
+      'Milestones',
+      'Resources',
+      'RAID',
+      'Weekly Status',
+      'History',
+      'Settings',
+    ]);
   });
 });
 

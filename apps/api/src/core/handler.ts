@@ -1,6 +1,5 @@
 import { ConflictError, type Storage } from '@planner/adapters';
 import type { Actor } from '@planner/permissions';
-import { canRestoreOrReindex } from '@planner/permissions';
 import { peopleDoc } from '@planner/schema';
 import { ZodError } from 'zod';
 import type { AuthAdapter, AuthUser } from '@planner/adapters';
@@ -11,6 +10,7 @@ import { HttpError } from '../errors.js';
 import { keys } from '../keys.js';
 import { resolveDirectory, resolveHolidays } from '../registry.js';
 import { CalendarService, type Scope } from './calendar.js';
+import { AdminService } from './admin.js';
 import { PeopleService } from './people.js';
 import { ProjectService } from './projects.js';
 
@@ -50,15 +50,18 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
     holidays,
     key: `${config.holidays.adapter}:${config.calendar.workWeek.join('')}`,
   });
+  const admin = new AdminService(storage, projects);
   const changed = (scope: Scope) => projects.recalculate(scope);
   const calendar = new CalendarService(storage, clock, holidays, changed);
   const team = new PeopleService(storage, resolveDirectory(config), changed);
 
-  const actorFor = (user: AuthUser): Actor => ({
+  /** Admins are the config's aliases and group, plus anyone an admin added in Admin → settings. */
+  const actorFor = async (user: AuthUser): Promise<Actor> => ({
     alias: user.alias,
     isAdmin:
       config.admins.aliases.includes(user.alias) ||
-      (config.admins.group !== null && user.groups.includes(config.admins.group)),
+      (config.admins.group !== null && user.groups.includes(config.admins.group)) ||
+      (await admin.settings()).settings.admins.includes(user.alias),
   });
 
   function assertAllowedIn(user: AuthUser, actor: Actor) {
@@ -110,6 +113,35 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
     return null;
   }
 
+  /** Admin page routes. Every one is refused for non-admins by the service. */
+  async function adminRoutes(
+    method: string,
+    path: string,
+    req: ApiRequest,
+    actor: Actor,
+  ): Promise<ApiResponse | null> {
+    if (path === '/admin/settings' && method === 'GET') {
+      const { settings, etag } = await admin.getSettings(actor);
+      return json(200, { settings, config: { admins: config.admins }, etag });
+    }
+    if (path === '/admin/settings' && method === 'PUT') {
+      const { settings, etag } = await admin.saveSettings(actor, req.body, ifMatch(req.headers));
+      return json(200, { settings, etag });
+    }
+    if (path === '/admin/trash' && method === 'GET')
+      return json(200, { trash: await admin.listTrash(actor) });
+    const restore = path.match(/^\/admin\/trash\/([^/]+)\/restore$/);
+    if (restore && method === 'POST') {
+      await admin.restore(actor, restore[1]!);
+      return json(204, null);
+    }
+    if (method === 'POST' && path === '/admin/reindex') {
+      await admin.rebuildIndex(actor);
+      return json(200, { ok: true });
+    }
+    return null;
+  }
+
   async function route(req: ApiRequest): Promise<ApiResponse> {
     const method = req.method.toUpperCase();
     const path = req.path.split('?')[0]!.replace(/\/+$/, '') || '/';
@@ -134,7 +166,7 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
 
     if (await storage.get(keys.restoreMarker)) throw new HttpError(503, 'Restore in progress');
     const user = requireUser(req.user);
-    const actor = actorFor(user);
+    const actor = await actorFor(user);
     assertAllowedIn(user, actor);
 
     if (method === 'GET' && path === '/me') return json(200, { ...user, isAdmin: actor.isAdmin });
@@ -154,11 +186,8 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
       }
     }
 
-    if (method === 'POST' && path === '/admin/reindex') {
-      if (!canRestoreOrReindex(actor)) throw new HttpError(403, 'Admins only');
-      await projects.rebuildIndex();
-      return json(200, { ok: true });
-    }
+    const adminRoute = await adminRoutes(method, path, req, actor);
+    if (adminRoute) return adminRoute;
 
     const bl = path.match(/^\/projects\/([^/]+)\/baselines(?:\/([^/]+?)(\/activate)?)?$/);
     if (bl) {
@@ -177,6 +206,12 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
           withEtag(saved.etag),
         );
       }
+    }
+
+    const ws = path.match(/^\/projects\/([^/]+)\/weekly-status\/([^/]+)\/publish$/);
+    if (ws && method === 'POST') {
+      const saved = await projects.publishStatus(actor, ws[1]!, ws[2]!, ifMatch(req.headers));
+      return json(200, { project: saved.project, warnings: saved.warnings }, withEtag(saved.etag));
     }
 
     const m = path.match(/^\/projects\/([^/]+)(?:\/(sharing|history))?$/);

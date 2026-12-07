@@ -12,7 +12,7 @@ export default defineConfig({
   projects: [
     {
       name: 'dev-sign-in',
-      testMatch: /(projects|calendar|workplan|baselines|resources)\.spec\.ts/,
+      testMatch: /(projects|calendar|workplan|baselines|resources|admin)\.spec\.ts/,
       use: { baseURL: `http://localhost:${DEV.port}` },
     },
     { name: 'sso', testMatch: /sso\.spec\.ts/, use: { baseURL: `http://localhost:${SSO.port}` } },

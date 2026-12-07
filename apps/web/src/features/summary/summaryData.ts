@@ -1,33 +1,19 @@
-import { isOpen, severityOf, WorkCalendar, type CalendarConfig } from '@planner/scheduler';
-import { toPlainDate, type Project } from '@planner/schema';
+import {
+  isOpen,
+  severityOf,
+  slipsOf,
+  WorkCalendar,
+  type CalendarConfig,
+  type Slip,
+} from '@planner/scheduler';
+import type { Project } from '@planner/schema';
 import type { Plan } from '@/features/workplan/useSchedule';
 
-export interface Slip {
-  code: string;
-  name: string;
-  /** Working days later than the active baseline said. */
-  days: number;
-}
+export type { Slip } from '@planner/scheduler';
 
 /** Tasks forecast to finish later than the active baseline said, worst first. */
 export function slipsSince(project: Project, plan: Plan | null, calendar: CalendarConfig): Slip[] {
-  const baseline = project.baselines.find((b) => b.active);
-  if (!baseline || !plan) return [];
-  const cal = new WorkCalendar(calendar);
-  return project.tasks
-    .flatMap((t): Slip[] => {
-      const was = baseline.items[t.id]?.finish;
-      const now = plan.tasks[t.id]?.finish;
-      if (t.status === 'Done' || !was || !now || now <= was) return [];
-      return [
-        {
-          code: t.code,
-          name: t.name,
-          days: cal.workingDaysBetween(toPlainDate(was), toPlainDate(now)),
-        },
-      ];
-    })
-    .sort((a, b) => b.days - a.days);
+  return plan ? slipsOf(project, plan.tasks, new WorkCalendar(calendar)) : [];
 }
 
 const RANK = { High: 3, Medium: 2, Low: 1 } as const;
