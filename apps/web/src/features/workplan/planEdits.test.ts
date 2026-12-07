@@ -1,7 +1,14 @@
 import { testProject } from './testProject';
 import { describe, expect, it } from 'vitest';
 import {
+  addMember,
+  addMilestone,
   addTask,
+  deleteMilestone,
+  removeMember,
+  setCapacity,
+  updateDetails,
+  updateMilestone,
   addWorkstream,
   deleteTask,
   dependentsOf,
@@ -95,5 +102,58 @@ describe('rebaseOnSaved', () => {
     expect(rebased.name).toBe('Typed after sending');
     expect(rebased.revision).toBe(5);
     expect(rebased.tasks.find((x) => x.id === t.id)!.actualFinish).toBe('2026-12-08');
+  });
+});
+
+describe('milestones', () => {
+  it('numbers new milestones after the highest', () => {
+    const { project, milestoneId } = addMilestone(plan(), ids('m9'));
+    expect(project.milestones.at(-1)).toMatchObject({
+      id: 'm9',
+      code: 'M3',
+      name: 'New milestone',
+    });
+    expect(milestoneId).toBe('m9');
+  });
+
+  it('edits one milestone and leaves the others alone', () => {
+    const p = updateMilestone(plan(), 'm-beta', { name: 'Beta', confidence: 'High' });
+    expect(p.milestones.find((m) => m.id === 'm-beta')).toMatchObject({
+      name: 'Beta',
+      confidence: 'High',
+    });
+    expect(p.milestones.find((m) => m.id === 'm-launch')!.name).toBe('Launch');
+  });
+
+  it('unlinks tasks and clears the launch milestone when one is deleted', () => {
+    const p = deleteMilestone(plan(), 'm-launch');
+    expect(p.launchMilestoneId).toBeNull();
+    expect(p.tasks.some((t) => t.milestoneIds.includes('m-launch'))).toBe(false);
+    expect(p.milestones.map((m) => m.id)).toEqual(['m-beta']);
+  });
+});
+
+describe('settings edits', () => {
+  it('changes project details', () => {
+    expect(updateDetails(plan(), { name: 'Portal 2', idPrefix: 'P2' })).toMatchObject({
+      name: 'Portal 2',
+      idPrefix: 'P2',
+    });
+  });
+
+  it('adds a member once, and changes capacity', () => {
+    const added = addMember(plan(), 'eve', 0.5);
+    expect(added.members).toContainEqual({ alias: 'eve', capacity: 0.5 });
+    expect(addMember(added, 'eve', 1).members.filter((m) => m.alias === 'eve')).toHaveLength(1);
+    expect(setCapacity(added, 'eve', 0.25).members.find((m) => m.alias === 'eve')!.capacity).toBe(
+      0.25,
+    );
+  });
+
+  it('removes a member only when they own no tasks', () => {
+    const p = plan();
+    expect(removeMember(p, 'blake')).toBe(p); // owns tasks
+    const free = addMember(p, 'eve');
+    expect(removeMember(free, 'eve').members.some((m) => m.alias === 'eve')).toBe(false);
   });
 });

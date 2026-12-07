@@ -4,7 +4,22 @@ import { useCalendar } from '@/features/calendar/useCalendar';
 import { useMe, usePublicConfig } from '@/features/session/useSession';
 import { useProjectForSharing } from '@/features/sharing/useSharing';
 import { useAutosave } from './useAutosave';
-import { addTask, addWorkstream, deleteTask, updateTask, type Task } from './planEdits';
+import {
+  addMember,
+  addMilestone,
+  addTask,
+  addWorkstream,
+  deleteMilestone,
+  deleteTask,
+  removeMember,
+  setCapacity,
+  updateDetails,
+  updateMilestone,
+  updateTask,
+  type Milestone,
+  type ProjectDetails,
+  type Task,
+} from './planEdits';
 import { usePlanDraft } from './usePlanDraft';
 import { useSchedule } from './useSchedule';
 
@@ -47,6 +62,7 @@ export function usePlanEditor(projectId: string) {
 
   return {
     query,
+    etag: query.data?.etag ?? '',
     ready,
     failed,
     project,
@@ -70,6 +86,22 @@ export function usePlanEditor(projectId: string) {
     },
     addWorkstream: (name: string) => edit((p) => addWorkstream(p, name).project),
     deleteTask: (taskId: string) => edit((p) => deleteTask(p, taskId)),
+    addMilestone: (): string | null => {
+      const made = { id: null as string | null };
+      edit((p) => {
+        const r = addMilestone(p);
+        made.id = r.milestoneId;
+        return r.project;
+      });
+      return made.id;
+    },
+    updateMilestone: (id: string, patch: Partial<Milestone>) =>
+      edit((p) => updateMilestone(p, id, patch)),
+    deleteMilestone: (id: string) => edit((p) => deleteMilestone(p, id)),
+    updateDetails: (patch: Partial<ProjectDetails>) => edit((p) => updateDetails(p, patch)),
+    addMember: (alias: string) => edit((p) => addMember(p, alias)),
+    setCapacity: (alias: string, capacity: number) => edit((p) => setCapacity(p, alias, capacity)),
+    removeMember: (alias: string) => edit((p) => removeMember(p, alias)),
   };
 }
 export type PlanEditor = ReturnType<typeof usePlanEditor>;

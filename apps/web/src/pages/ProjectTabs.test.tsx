@@ -1,0 +1,254 @@
+import type { Project } from '@planner/schema';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { Route, Routes } from 'react-router-dom';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setToken } from '@/api/token';
+import { useSessionStore } from '@/features/session/sessionStore';
+import { testProject } from '@/features/workplan/testProject';
+import { usePlanDraft } from '@/features/workplan/usePlanDraft';
+import { renderWithProviders } from '@/testing';
+import { ProjectPage } from '@/pages/ProjectPage';
+
+let me = { alias: 'avery', name: 'Avery', email: 'a@example.test', isAdmin: false };
+let stored: Project;
+let saved: Project[] = [];
+let posted: { path: string; body: unknown; ifMatch: string | null }[] = [];
+let deleted = false;
+
+const people = ['avery', 'blake', 'casey', 'dana', 'eve'].map((alias) => ({
+  alias,
+  name: alias[0]!.toUpperCase() + alias.slice(1),
+  email: `${alias}@example.test`,
+}));
+
+const server = setupServer(
+  http.get('/api/me', () => HttpResponse.json(me)),
+  http.get('/api/people', () => HttpResponse.json({ schemaVersion: 1, people })),
+  http.get('/api/calendar', () =>
+    HttpResponse.json({ timeOff: [], holidays: [], blockedWindows: [] }),
+  ),
+  http.get('/api/config/public', () =>
+    HttpResponse.json({
+      org: { name: 'Example', shortName: 'Ex', logoUrl: null, theme: { accent: '#5b5bd6' } },
+      features: { mcp: false, chatbot: false },
+      auth: { adapter: 'dev-stub' },
+      directory: { searchable: false },
+      workWeek: [1, 2, 3, 4, 5],
+      devUsers: [],
+      today: '2026-12-07',
+    }),
+  ),
+  http.get('/api/projects', () => HttpResponse.json({ projects: [] })),
+  http.get('/api/projects/p1', () =>
+    HttpResponse.json({ project: stored, computed: null }, { headers: { ETag: '"e1"' } }),
+  ),
+  http.put('/api/projects/p1', async ({ request }) => {
+    const body = (await request.json()) as Project;
+    stored = { ...stored, ...body, revision: stored.revision + 1 };
+    saved.push(stored);
+    return HttpResponse.json({ project: stored, warnings: [] }, { headers: { ETag: '"e2"' } });
+  }),
+  http.post('/api/projects/p1/baselines', async ({ request }) => {
+    const { label } = (await request.json()) as { label: string };
+    posted.push({ path: 'baselines', body: { label }, ifMatch: request.headers.get('if-match') });
+    stored = {
+      ...stored,
+      baselines: [
+        {
+          id: 'b1',
+          label,
+          setBy: 'avery',
+          setAt: '2026-12-07T10:00:00Z',
+          active: true,
+          launch: '2027-01-15',
+          items: {},
+        },
+      ],
+    };
+    return HttpResponse.json({ project: stored, warnings: [] }, { headers: { ETag: '"e3"' } });
+  }),
+  http.delete('/api/projects/p1', ({ request }) => {
+    deleted = request.headers.get('if-match') === '"e1"';
+    return new HttpResponse(null, { status: 204 });
+  }),
+);
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
+beforeEach(() => {
+  setToken('dev:avery');
+  useSessionStore.setState({ token: 'dev:avery' });
+  me = { alias: 'avery', name: 'Avery', email: 'a@example.test', isAdmin: false };
+  stored = testProject();
+  saved = [];
+  posted = [];
+  deleted = false;
+  usePlanDraft.getState().discard();
+});
+
+const open = (tab: string) =>
+  renderWithProviders(
+    <Routes>
+      <Route path="/projects/:id/*" element={<ProjectPage />} />
+      <Route path="/projects" element={<p>Projects list</p>} />
+    </Routes>,
+    `/projects/p1/${tab}`,
+  );
+const withBaseline = (finishes: Record<string, string>, launch = '2027-01-08'): Project => ({
+  ...testProject(),
+  baselines: [
+    {
+      id: 'b1',
+      label: 'Plan approved',
+      setBy: 'avery',
+      setAt: '2026-12-01T10:00:00Z',
+      active: true,
+      launch,
+      items: Object.fromEntries(
+        testProject().tasks.map((t) => [
+          t.id,
+          { start: null, finish: finishes[t.code] ?? '2027-06-01' },
+        ]),
+      ),
+    },
+  ],
+});
+
+describe('Milestones tab', () => {
+  it('shows target, baseline, forecast and variance for each milestone', async () => {
+    stored = {
+      ...withBaseline({}),
+      baselines: [
+        {
+          ...withBaseline({}).baselines[0]!,
+          items: { 'm-launch': { start: null, finish: '2027-01-13' } },
+        },
+      ],
+    };
+    open('milestones');
+    const row = (await screen.findByText('Launch')).closest('tr')!;
+    expect(within(row).getByText('Mon 1/18')).toBeInTheDocument(); // target
+    expect(within(row).getByText('Wed 1/13')).toBeInTheDocument(); // baseline
+    expect(within(row).getByText('+2 wd')).toBeInTheDocument(); // forecast Fri 1/15
+    expect(screen.getByText(/Compared with the baseline “Plan approved”/)).toBeInTheDocument();
+  });
+
+  it('adds a milestone and saves it', async () => {
+    const user = userEvent.setup();
+    open('milestones');
+    await user.click(await screen.findByRole('button', { name: '+ Milestone' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Name'), 'Pilot live');
+    await user.selectOptions(within(dialog).getByLabelText('Confidence'), 'High');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Pilot live')).toBeInTheDocument();
+    await vi.waitFor(() => expect(saved).toHaveLength(1), { timeout: 4000 });
+    expect(saved[0]!.milestones.at(-1)).toMatchObject({
+      code: 'M3',
+      name: 'Pilot live',
+      confidence: 'High',
+    });
+  });
+
+  it('lets an editor delete a milestone, which unlinks its tasks', async () => {
+    const user = userEvent.setup();
+    open('milestones');
+    await user.click(await screen.findByRole('button', { name: 'Beta ready' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete milestone' }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() => expect(saved).toHaveLength(1), { timeout: 4000 });
+    expect(saved[0]!.milestones.map((m) => m.id)).toEqual(['m-launch']);
+    expect(saved[0]!.tasks.some((t) => t.milestoneIds.includes('m-beta'))).toBe(false);
+  });
+
+  it('is read-only for a viewer', async () => {
+    me = { alias: 'casey', name: 'Casey', email: 'c@example.test', isAdmin: false };
+    open('milestones');
+    expect(await screen.findByText('Beta ready')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ Milestone' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Summary tab', () => {
+  it('shows health, the launch forecast against target and baseline, and slips', async () => {
+    stored = withBaseline({ 'CP-1.02': '2026-12-10' });
+    open('summary');
+    const launch = await screen.findByRole('region', { name: 'Launch' });
+    expect(within(launch).getByText(/Plan approved/)).toBeInTheDocument();
+    expect(await within(launch).findByText(/\+\d+ wd/)).toBeInTheDocument();
+    const slips = screen.getByRole('region', { name: 'Slips since the baseline' });
+    expect(await within(slips).findByText(/CP-1\.02 Visual design/)).toBeInTheDocument();
+    expect(within(slips).getByText('+4 wd')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Health' })).toHaveTextContent(/complete/);
+  });
+
+  it('says what to do when there is no baseline', async () => {
+    open('summary');
+    expect(await screen.findByText(/Set a baseline in Settings/)).toBeInTheDocument();
+    expect(screen.getByText('No open risks recorded.')).toBeInTheDocument();
+  });
+});
+
+describe('Settings tab', () => {
+  it('saves a change to the project details', async () => {
+    const user = userEvent.setup();
+    open('settings');
+    const name = await screen.findByLabelText('Name');
+    await user.clear(name);
+    await user.type(name, 'Customer Portal 2');
+    await vi.waitFor(() => expect(saved).toHaveLength(1), { timeout: 4000 });
+    expect(saved[0]!.name).toBe('Customer Portal 2');
+    expect(await screen.findByText('All changes saved')).toBeInTheDocument();
+  });
+
+  it('adds a member, and will not remove one who owns tasks', async () => {
+    const user = userEvent.setup();
+    open('settings');
+    const add = await screen.findByLabelText('Add a member');
+    await screen.findByRole('option', { name: 'Eve' });
+    await user.selectOptions(add, 'eve');
+    const row = (await screen.findByText('Eve')).closest('tr')!;
+    expect(within(row).getByLabelText('Capacity for Eve')).toHaveValue(100);
+    expect(screen.getByRole('button', { name: 'Remove Blake' })).toBeDisabled();
+    await user.click(within(row).getByRole('button', { name: 'Remove Eve' }));
+    expect(screen.queryByLabelText('Capacity for Eve')).not.toBeInTheDocument();
+  });
+
+  it('sets a baseline with the current ETag', async () => {
+    const user = userEvent.setup();
+    open('settings');
+    await user.click(await screen.findByRole('button', { name: 'Set baseline' }));
+    await user.type(await screen.findByLabelText('Label'), 'Plan approved');
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Set baseline' }),
+    );
+    expect(await screen.findByText('Plan approved')).toBeInTheDocument();
+    expect(posted).toEqual([
+      { path: 'baselines', body: { label: 'Plan approved' }, ifMatch: '"e1"' },
+    ]);
+    expect(screen.getByText('Active')).toBeInTheDocument();
+  });
+
+  it('deletes the project after asking, and goes back to the list', async () => {
+    const user = userEvent.setup();
+    open('settings');
+    await user.click(await screen.findByRole('button', { name: 'Delete this project' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete project' }));
+    expect(await screen.findByText('Projects list')).toBeInTheDocument();
+    expect(deleted).toBe(true);
+  });
+
+  it('is read-only for a viewer, with no danger zone', async () => {
+    me = { alias: 'casey', name: 'Casey', email: 'c@example.test', isAdmin: false };
+    open('settings');
+    expect(await screen.findByText(/view these settings but not change them/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Set baseline' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Danger zone' })).not.toBeInTheDocument();
+  });
+});

@@ -1,6 +1,6 @@
 import type { Project } from '@planner/schema';
 import { useEffect } from 'react';
-import { DeleteTaskButton } from './DeleteTaskButton';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { ForecastBlock } from './ForecastBlock';
 import { MilestoneChips } from './MilestoneChips';
 import type { Task } from './planEdits';
@@ -77,7 +77,15 @@ export function TaskPanel({
           task={task}
           onChange={(milestoneIds) => onChange({ milestoneIds })}
         />
-        {canEdit && <DeleteTaskButton code={task.code} onDelete={onDelete} />}
+        {canEdit && (
+          <ConfirmButton
+            label="Delete task"
+            title={`Delete ${task.code}?`}
+            description="Tasks that wait on it will no longer depend on it."
+            confirmLabel="Delete"
+            onConfirm={onDelete}
+          />
+        )}
       </fieldset>
     </aside>
   );

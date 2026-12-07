@@ -13,3 +13,17 @@ export function forecastText(
     ? `${progress}launch forecast ${formatShortDate(f.date)}`
     : `${progress}Earliest possible ${formatShortDate(f.date)}`;
 }
+
+/**
+ * Days late or early against the baseline: "+3 wd", "-2 wd" or "On baseline". A forecast that is only
+ * "earliest possible" is a lower bound, so it reads "≥ +3 wd". Null when there is nothing to compare.
+ */
+export function varianceText(
+  wd: number | null | undefined,
+  kind: string | null | undefined,
+): string | null {
+  if (wd === null || wd === undefined || kind === 'none') return null;
+  if (wd === 0 && kind !== 'earliestPossible') return 'On baseline';
+  const text = `${wd >= 0 ? '+' : '−'}${Math.abs(wd)} wd`;
+  return kind === 'earliestPossible' ? `≥ ${text}` : text;
+}

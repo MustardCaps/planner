@@ -2,7 +2,7 @@ import { canChangeSharing } from '@planner/permissions';
 import type { ProjectCard as Card } from '@planner/schema';
 import { Link } from 'react-router-dom';
 import type { Me } from '@/api/me';
-import { forecastText } from '@/features/projects/forecastText';
+import { forecastText, varianceText } from '@/features/projects/forecastText';
 import { HealthBadge } from '@/features/projects/HealthBadge';
 import { ProgressBar } from '@/features/projects/ProgressBar';
 
@@ -19,6 +19,7 @@ export function ProjectCard({ card, me, onShare }: Props) {
     editors: [],
     viewers: [],
   });
+  const variance = varianceText(card.varianceWd, card.launchForecast?.kind);
   return (
     <li className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
       <div>
@@ -37,6 +38,7 @@ export function ProjectCard({ card, me, onShare }: Props) {
         </div>
         <ProgressBar percent={card.percentComplete} />
         <p className="mt-2 text-sm text-slate-700">{forecastText(card)}</p>
+        {variance && <p className="mt-1 text-sm text-slate-700">{variance} vs baseline</p>}
         <p className="mt-1 text-sm text-slate-600">Owner: {card.ownerAlias}</p>
         <p className="mt-1 text-xs text-slate-500">
           {card.isPrivate ? 'Private' : 'Visible to everyone'}

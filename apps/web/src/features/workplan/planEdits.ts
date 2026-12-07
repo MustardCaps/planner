@@ -134,3 +134,83 @@ export function rebaseOnSaved(draft: Project, sent: Project, saved: Project): Pr
     }),
   };
 }
+
+type Milestone = Project['milestones'][number];
+export type { Milestone };
+
+/** M1, M2, ...: the next number after the highest one used. */
+export function nextMilestoneCode(project: Project): string {
+  const used = project.milestones.map((m) => Number(/^M(\d+)$/.exec(m.code)?.[1] ?? 0));
+  return `M${Math.max(0, ...used) + 1}`;
+}
+
+export function addMilestone(
+  project: Project,
+  newId: IdMaker = uuid,
+): { project: Project; milestoneId: string } {
+  const milestone: Milestone = {
+    id: newId(),
+    code: nextMilestoneCode(project),
+    name: 'New milestone',
+    acceptance: '',
+    notes: '',
+    ownerAlias: null,
+    target: null,
+    confidence: null,
+  };
+  return {
+    project: { ...project, milestones: [...project.milestones, milestone] },
+    milestoneId: milestone.id,
+  };
+}
+
+export function updateMilestone(project: Project, id: string, patch: Partial<Milestone>): Project {
+  return {
+    ...project,
+    milestones: project.milestones.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+  };
+}
+
+/** Removes a milestone, unlinks its tasks, and stops it being the launch milestone. */
+export function deleteMilestone(project: Project, id: string): Project {
+  return {
+    ...project,
+    launchMilestoneId: project.launchMilestoneId === id ? null : project.launchMilestoneId,
+    milestones: project.milestones.filter((m) => m.id !== id),
+    tasks: project.tasks.map((t) => ({
+      ...t,
+      milestoneIds: t.milestoneIds.filter((m) => m !== id),
+    })),
+  };
+}
+
+export type ProjectDetails = Pick<
+  Project,
+  'name' | 'description' | 'idPrefix' | 'startDate' | 'targetLaunch' | 'launchMilestoneId'
+>;
+
+export const updateDetails = (project: Project, patch: Partial<ProjectDetails>): Project => ({
+  ...project,
+  ...patch,
+});
+
+export const tasksOwnedBy = (project: Project, alias: string): number =>
+  project.tasks.filter((t) => t.ownerAlias === alias).length;
+
+export function addMember(project: Project, alias: string, capacity = 1): Project {
+  if (project.members.some((m) => m.alias === alias)) return project;
+  return { ...project, members: [...project.members, { alias, capacity }] };
+}
+
+export function setCapacity(project: Project, alias: string, capacity: number): Project {
+  return {
+    ...project,
+    members: project.members.map((m) => (m.alias === alias ? { ...m, capacity } : m)),
+  };
+}
+
+/** A member who still owns tasks can't be removed: those tasks would have no one working on them. */
+export function removeMember(project: Project, alias: string): Project {
+  if (tasksOwnedBy(project, alias) > 0) return project;
+  return { ...project, members: project.members.filter((m) => m.alias !== alias) };
+}

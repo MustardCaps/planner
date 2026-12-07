@@ -75,6 +75,11 @@ export const weeklyStatus = z.object({
   snapshot: z.unknown().nullable(),
 });
 
+/** POST /projects/:id/baselines. Who set it and when are filled in by the server. */
+export const baselineInput = z.object({ label: z.string().trim().min(1).max(100) });
+export type BaselineInput = z.infer<typeof baselineInput>;
+export type Baseline = z.infer<typeof baseline>;
+
 export const change = z.object({ path: z.string(), old: z.unknown(), new: z.unknown() });
 export type Change = z.infer<typeof change>;
 

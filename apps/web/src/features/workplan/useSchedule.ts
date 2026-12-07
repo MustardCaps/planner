@@ -1,4 +1,4 @@
-import { calculate, CycleError, type Calculation } from '@planner/scheduler';
+import { calculate, CycleError, type CalendarConfig, type Calculation } from '@planner/scheduler';
 import type { CalendarView, ComputedDoc, Project } from '@planner/schema';
 import { useMemo } from 'react';
 
@@ -18,6 +18,23 @@ interface Inputs {
   today: string | undefined;
   /** The server's last result: shown while the calendar loads, or if the plan can't be scheduled. */
   server: ComputedDoc | null;
+}
+
+/** The working calendar the scheduler needs, from what `GET /calendar` and the settings give us. */
+export function calendarConfigOf(
+  calendar: CalendarView,
+  workWeek: readonly number[],
+): CalendarConfig {
+  return {
+    workWeek,
+    holidays: calendar.holidays.filter((h) => !h.removed).map((h) => h.date),
+    timeOff: calendar.timeOff.map((t) => ({
+      alias: t.alias,
+      from: t.from,
+      to: t.to,
+      countsAsUnavailable: t.countsAsUnavailable,
+    })),
+  };
 }
 
 /**
@@ -43,14 +60,7 @@ export function useSchedule({
       const plan = calculate({
         project,
         calendar: {
-          workWeek,
-          holidays: calendar.holidays.filter((h) => !h.removed).map((h) => h.date),
-          timeOff: calendar.timeOff.map((t) => ({
-            alias: t.alias,
-            from: t.from,
-            to: t.to,
-            countsAsUnavailable: t.countsAsUnavailable,
-          })),
+          ...calendarConfigOf(calendar, workWeek),
           blockedWindows: calendar.blockedWindows,
         },
         today,

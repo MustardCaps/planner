@@ -95,6 +95,44 @@ describe('http behaviour', () => {
     expect((await call(null, 'GET', '/config/public')).status).toBe(200);
   });
 
+  it('sets, activates and deletes baselines over HTTP', async () => {
+    const created = await call('olive', 'POST', '/projects', {
+      name: 'Portal',
+      startDate: '2026-12-07',
+    });
+    const id = (created.body as { project: { id: string } }).project.id;
+    const set = await call(
+      'olive',
+      'POST',
+      `/projects/${id}/baselines`,
+      { label: 'Approved' },
+      {
+        'if-match': created.headers.etag!,
+      },
+    );
+    expect(set.status).toBe(200);
+    const bid = (set.body as { project: { baselines: { id: string }[] } }).project.baselines[0]!.id;
+    const bad = await call(
+      'olive',
+      'POST',
+      `/projects/${id}/baselines`,
+      { label: '' },
+      {
+        'if-match': set.headers.etag!,
+      },
+    );
+    expect(bad.status).toBe(400);
+    const on = await call('olive', 'POST', `/projects/${id}/baselines/${bid}/activate`, undefined, {
+      'if-match': set.headers.etag!,
+    });
+    expect(on.status).toBe(200);
+    const gone = await call('olive', 'DELETE', `/projects/${id}/baselines/${bid}`, undefined, {
+      'if-match': on.headers.etag ?? set.headers.etag!,
+    });
+    expect(gone.status).toBe(200);
+    expect((gone.body as { project: { baselines: unknown[] } }).project.baselines).toEqual([]);
+  });
+
   it('returns 404 for unknown routes', async () => {
     expect((await call('olive', 'GET', '/nope')).status).toBe(404);
   });
