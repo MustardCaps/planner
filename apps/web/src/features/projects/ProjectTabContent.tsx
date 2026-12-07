@@ -1,5 +1,7 @@
 import { MilestonesTab } from '@/features/milestones/MilestonesTab';
 import { ProjectTabPlaceholder } from '@/features/projects/ProjectTabPlaceholder';
+import { RaidTab } from '@/features/raid/RaidTab';
+import { ResourcesTab } from '@/features/resources/ResourcesTab';
 import { SettingsTab } from '@/features/settings/SettingsTab';
 import { SummaryTab } from '@/features/summary/SummaryTab';
 import type { PlanEditor } from '@/features/workplan/usePlanEditor';
@@ -15,6 +17,10 @@ export function ProjectTabContent({ slug, editor }: { slug: string; editor: Plan
       return <WorkPlan editor={editor} />;
     case 'milestones':
       return <MilestonesTab editor={editor} />;
+    case 'resources':
+      return <ResourcesTab editor={editor} />;
+    case 'raid':
+      return <RaidTab editor={editor} />;
     case 'settings':
       return <SettingsTab editor={editor} />;
     default: {

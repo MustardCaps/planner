@@ -2,7 +2,10 @@ import { calculate, CycleError, type CalendarConfig, type Calculation } from '@p
 import type { CalendarView, ComputedDoc, Project } from '@planner/schema';
 import { useMemo } from 'react';
 
-export type Plan = Pick<Calculation, 'tasks' | 'milestones' | 'project'>;
+export type Plan = Pick<Calculation, 'tasks' | 'milestones' | 'project'> & {
+  /** Effort per person per day; only present once the browser has calculated the plan itself. */
+  dailyLoad?: Calculation['dailyLoad'];
+};
 
 export interface ScheduleResult {
   /** Dates for every task and milestone; null until the calendar has loaded. */

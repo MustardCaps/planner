@@ -3,6 +3,13 @@ import type { Project } from '@planner/schema';
 import { useCalendar } from '@/features/calendar/useCalendar';
 import { useMe, usePublicConfig } from '@/features/session/useSession';
 import { useProjectForSharing } from '@/features/sharing/useSharing';
+import {
+  addRaid,
+  deleteRaid,
+  updateRaid,
+  type RaidCategory,
+  type RaidItem,
+} from '@/features/raid/raidEdits';
 import { useAutosave } from './useAutosave';
 import {
   addMember,
@@ -102,6 +109,10 @@ export function usePlanEditor(projectId: string) {
     addMember: (alias: string) => edit((p) => addMember(p, alias)),
     setCapacity: (alias: string, capacity: number) => edit((p) => setCapacity(p, alias, capacity)),
     removeMember: (alias: string) => edit((p) => removeMember(p, alias)),
+    addRaid: (category: RaidCategory, patch: Partial<RaidItem>) =>
+      edit((p) => addRaid(p, category, patch)),
+    updateRaid: (id: string, patch: Partial<RaidItem>) => edit((p) => updateRaid(p, id, patch)),
+    deleteRaid: (id: string) => edit((p) => deleteRaid(p, id)),
   };
 }
 export type PlanEditor = ReturnType<typeof usePlanEditor>;

@@ -252,3 +252,108 @@ describe('Settings tab', () => {
     expect(screen.queryByRole('region', { name: 'Danger zone' })).not.toBeInTheDocument();
   });
 });
+
+describe('RAID tab', () => {
+  it('adds a high-impact issue and saves it', async () => {
+    const user = userEvent.setup();
+    open('raid');
+    await user.click(await screen.findByRole('button', { name: '+ Item' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.selectOptions(within(dialog).getByLabelText('Type'), 'Issue');
+    await user.type(within(dialog).getByLabelText('Description'), 'Test environment is down');
+    await user.selectOptions(within(dialog).getByLabelText('Impact'), 'High');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    const row = (await screen.findByText('Test environment is down')).closest('tr')!;
+    expect(within(row).getAllByText('High')).toHaveLength(2); // severity and impact
+    await vi.waitFor(() => expect(saved).toHaveLength(1), { timeout: 4000 });
+    expect(saved[0]!.raid[0]).toMatchObject({
+      code: 'R-1',
+      type: 'Issue',
+      impact: 'High',
+      probability: null,
+    });
+  });
+
+  it('sorts by severity, hides closed items until asked, and filters by type', async () => {
+    const user = userEvent.setup();
+    const item = (id: string, over: object) => ({
+      id,
+      code: id,
+      category: 'risk-issue' as const,
+      type: 'Risk',
+      description: `Item ${id}`,
+      probability: 'Low' as const,
+      impact: 'Low' as const,
+      mitigation: '',
+      ownerAlias: null,
+      trigger: '',
+      due: null,
+      status: 'Open',
+      escalated: false,
+      relatedTaskIds: [],
+      ...over,
+    });
+    stored = {
+      ...testProject(),
+      raid: [
+        item('R-1', { description: 'Minor' }),
+        item('R-2', { description: 'Serious', probability: 'High', impact: 'High' }),
+        item('R-3', { description: 'Done already', status: 'Closed' }),
+        item('R-4', {
+          description: 'Happened',
+          type: 'Issue',
+          probability: null,
+          impact: 'Medium',
+        }),
+      ],
+    };
+    open('raid');
+    await screen.findByText('Serious');
+    const names = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => r.textContent);
+    expect(names()[0]).toContain('Serious');
+    expect(screen.queryByText('Done already')).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText('Show closed'));
+    expect(screen.getByText('Done already')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Type'), 'Issue');
+    expect(screen.queryByText('Serious')).not.toBeInTheDocument();
+    expect(screen.getByText('Happened')).toBeInTheDocument();
+  });
+
+  it('switches to Decisions & Assumptions without risk fields', async () => {
+    const user = userEvent.setup();
+    open('raid');
+    await user.click(await screen.findByRole('tab', { name: 'Decisions & Assumptions' }));
+    await user.click(screen.getByRole('button', { name: '+ Item' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Impact')).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Type')).toHaveDisplayValue('Decision');
+  });
+
+  it('is read-only for a viewer', async () => {
+    me = { alias: 'casey', name: 'Casey', email: 'c@example.test', isAdmin: false };
+    open('raid');
+    expect(await screen.findByRole('tab', { name: 'Risks & Issues' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ Item' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Resources tab', () => {
+  it('lists each member with allocation and a weekly heatmap', async () => {
+    open('resources');
+    const people = await screen.findByRole('table', { name: 'People' });
+    expect(await within(people).findByRole('button', { name: 'Blake' })).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: 'Weekly load' })).toBeInTheDocument();
+    expect(screen.getByText(/Window:/)).toBeInTheDocument();
+  });
+
+  it('opens the Work Plan filtered to the person', async () => {
+    const user = userEvent.setup();
+    open('resources');
+    await user.click(await screen.findByRole('button', { name: 'Blake' }));
+    expect(await screen.findByLabelText('Owner')).toHaveValue('blake');
+  });
+});
