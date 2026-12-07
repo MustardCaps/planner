@@ -13,3 +13,4 @@ data/
 *.log
 .e2e-data/
 .sso-data/
+*.tsbuildinfo
