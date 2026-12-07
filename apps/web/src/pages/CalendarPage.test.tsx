@@ -55,6 +55,7 @@ const server = setupServer(
       features: { mcp: false, chatbot: false },
       auth: { adapter: 'dev-stub' },
       directory: { searchable: false },
+      workWeek: [1, 2, 3, 4, 5],
       devUsers: [],
       today: '2026-12-07',
     }),

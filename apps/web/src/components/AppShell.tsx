@@ -29,7 +29,7 @@ export function AppShell() {
         </nav>
         <UserSwitcher />
       </header>
-      <main className="mx-auto max-w-6xl px-6 py-6">
+      <main className="mx-auto max-w-screen-2xl px-6 py-6">
         <Outlet />
       </main>
     </div>

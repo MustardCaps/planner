@@ -127,6 +127,7 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
         features: config.features,
         auth: publicAuth(config),
         directory: { searchable: team.searchable },
+        workWeek: config.calendar.workWeek,
         today: clock.today(),
       });
     }

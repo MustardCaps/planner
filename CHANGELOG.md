@@ -22,3 +22,9 @@ copies upgrade by merging a tag.
   configured) and Calendar page (team timeline of time off and on-call, holidays, blocked windows);
   time-off type and notes visible only to the person and admins; `directory` plug-in (`manual`)
   with a contract suite; people and calendar changes re-schedule affected projects.
+- Phase 3 follow-up: people can be added by email (alias and name are filled in from it).
+- Phase 4: project page with tabs; Work Plan grid (grouping, filters, collapse, compact/full) beside a
+  custom SVG Gantt (forecast and done bars, earliest-possible bars, today line, weekends, holidays,
+  blocked windows, owner time off, milestone diamonds and targets, drag to pin); task side panel with
+  dependencies, milestones and the "why this date" explanation; the schedule is recalculated in the
+  browser on every edit; autosave with a conflict dialog; an error boundary around all pages.
