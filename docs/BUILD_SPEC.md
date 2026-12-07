@@ -851,6 +851,22 @@ planner.config.example.json   LICENSE   CHANGELOG.md   README.md
 - **Done when**: set a baseline, then lengthen a task. Variance shows on the card, Summary and
   Milestones tab, and the Gantt shows baseline ghost bars.
 
+**Decisions made while building Phase 5:**
+- Baselines have their own routes (`POST /projects/:id/baselines`, `POST .../baselines/:bid/activate`,
+  `DELETE .../baselines/:bid`), all needing plan-edit rights and `If-Match`. A normal plan save still
+  can't change baselines. The server copies the items from a fresh scheduler run and sets `setBy` and
+  `setAt` itself.
+- A new baseline becomes the active one. Set baseline, Make active, Delete and Change sharing are disabled
+  until the draft has saved, because each one is checked against the saved ETag.
+- Project details, milestone edits and capacity apply as you type and autosave like the Work Plan. The
+  "+ Milestone" dialog creates the milestone when you press Save, not when it opens.
+- Capacity is entered as a percent and stored as a fraction.
+- A member who owns tasks can't be removed (the button is disabled); reassign the tasks first.
+- Danger zone (delete project) is for the owner and admins only. It asks first, then returns to Projects.
+- Slips on the Summary compare each task's forecast finish with the active baseline and list the biggest
+  first. Variance reads "+3 wd", "−2 wd", "On baseline", or "≥ +N wd" when only an earliest-possible date
+  exists.
+
 ## Phase 6 — Resources and RAID
 
 - **Resources** tab: window from today to the launch forecast; per person: capacity on this project,

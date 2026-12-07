@@ -160,6 +160,25 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
       return json(200, { ok: true });
     }
 
+    const bl = path.match(/^\/projects\/([^/]+)\/baselines(?:\/([^/]+?)(\/activate)?)?$/);
+    if (bl) {
+      const [, id, bid, activate] = bl;
+      const etag = ifMatch(req.headers);
+      let saved: Awaited<ReturnType<typeof projects.setBaseline>> | null = null;
+      if (!bid && method === 'POST') saved = await projects.setBaseline(actor, id!, req.body, etag);
+      else if (bid && activate && method === 'POST')
+        saved = await projects.activateBaseline(actor, id!, bid, etag);
+      else if (bid && !activate && method === 'DELETE')
+        saved = await projects.deleteBaseline(actor, id!, bid, etag);
+      if (saved) {
+        return json(
+          200,
+          { project: saved.project, warnings: saved.warnings },
+          withEtag(saved.etag),
+        );
+      }
+    }
+
     const m = path.match(/^\/projects\/([^/]+)(?:\/(sharing|history))?$/);
     if (m) {
       const id = m[1]!;

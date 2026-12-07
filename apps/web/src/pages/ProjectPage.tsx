@@ -1,27 +1,23 @@
-import { Navigate, NavLink, useParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { Navigate, useParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
-import { ProjectTabPlaceholder } from '@/features/projects/ProjectTabPlaceholder';
-import { useProjectForSharing } from '@/features/sharing/useSharing';
-import { WorkPlan } from '@/features/workplan/WorkPlan';
-
-/** The tabs in the order the spec lists them. Only Work Plan exists so far; the rest show a note. */
-const TABS = [
-  ['summary', 'Summary', 5],
-  ['work-plan', 'Work Plan', 4],
-  ['milestones', 'Milestones', 5],
-  ['resources', 'Resources', 6],
-  ['raid', 'RAID', 6],
-  ['weekly-status', 'Weekly Status', 7],
-  ['history', 'History', 7],
-  ['settings', 'Settings', 5],
-] as const;
+import { keys } from '@/api/keys';
+import { ProjectTabContent } from '@/features/projects/ProjectTabContent';
+import { ProjectTabs, TABS } from '@/features/projects/ProjectTabs';
+import { ConflictDialog } from '@/features/workplan/ConflictDialog';
+import { SaveStatus } from '@/features/workplan/SaveStatus';
+import { usePlanDraft } from '@/features/workplan/usePlanDraft';
+import { usePlanEditor } from '@/features/workplan/usePlanEditor';
 
 export function ProjectPage() {
   const { id = '', '*': tab = '' } = useParams();
-  const { data, error, isLoading } = useProjectForSharing(id);
+  // One editor for the whole page, so edits made on any tab are saved even after you switch tabs.
+  const editor = usePlanEditor(id);
+  const queryClient = useQueryClient();
+  const { project, query } = editor;
 
-  if (isLoading) return <p>Loading…</p>;
-  if (error instanceof ApiError && error.status === 404) {
+  if (query.isLoading) return <p>Loading…</p>;
+  if (query.error instanceof ApiError && query.error.status === 404) {
     return (
       <div>
         <h1 className="text-xl font-semibold">Project not found</h1>
@@ -29,41 +25,34 @@ export function ProjectPage() {
       </div>
     );
   }
-  if (!data) return <p role="alert">Could not load this project.</p>;
-  const current = TABS.find(([slug]) => slug === tab);
-  if (!current) return <Navigate to={`/projects/${id}/work-plan`} replace />;
+  if (!project) return <p role="alert">Could not load this project.</p>;
+  if (!TABS.some(([slug]) => slug === tab))
+    return <Navigate to={`/projects/${id}/work-plan`} replace />;
+
+  const reload = () => {
+    usePlanDraft.getState().discard();
+    void queryClient.invalidateQueries({ queryKey: keys.project(id) });
+  };
 
   return (
     <div className="space-y-4">
-      <header>
-        <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          {data.project.name}
-          {data.project.isPrivate && (
-            <span role="img" aria-label="Private project">
-              🔒
-            </span>
-          )}
-        </h1>
-        <p className="mt-1 text-slate-600">{data.project.description || 'No description yet.'}</p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold">
+            {project.name}
+            {project.isPrivate && (
+              <span role="img" aria-label="Private project">
+                🔒
+              </span>
+            )}
+          </h1>
+          <p className="mt-1 text-slate-600">{project.description || 'No description yet.'}</p>
+        </div>
+        {editor.canEdit && <SaveStatus status={editor.status} onSave={editor.saveNow} />}
       </header>
-      <nav aria-label="Project sections" className="flex flex-wrap gap-1 border-b border-slate-200">
-        {TABS.map(([slug, label]) => (
-          <NavLink
-            key={slug}
-            to={`/projects/${id}/${slug}`}
-            className={({ isActive }) =>
-              `-mb-px border-b-2 px-3 py-2 text-sm ${isActive ? 'border-accent font-semibold text-accent' : 'border-transparent text-slate-700 hover:text-slate-900'}`
-            }
-          >
-            {label}
-          </NavLink>
-        ))}
-      </nav>
-      {current[0] === 'work-plan' ? (
-        <WorkPlan projectId={id} />
-      ) : (
-        <ProjectTabPlaceholder label={current[1]} phase={current[2]} />
-      )}
+      <ProjectTabs projectId={id} />
+      <ProjectTabContent slug={tab} editor={editor} />
+      <ConflictDialog open={editor.status === 'conflict'} onReload={reload} />
     </div>
   );
 }

@@ -49,3 +49,29 @@ export async function saveSharing(id: string, input: SharingInput, etag: string)
   });
   return z.object({ project }).parse(res.data).project;
 }
+
+const saved = z.object({ project, warnings: z.array(z.string()).default([]) });
+const ifMatch = (etag: string) => ({ headers: { 'If-Match': `"${etag}"` } });
+const result = (res: { data: unknown; headers: { etag?: unknown } }) => ({
+  project: saved.parse(res.data).project,
+  etag: etagOf(res.headers.etag),
+});
+
+export async function setBaseline(id: string, label: string, etag: string) {
+  return result(await http.post(`/projects/${id}/baselines`, { label }, ifMatch(etag)));
+}
+
+export async function activateBaseline(id: string, baselineId: string, etag: string) {
+  return result(
+    await http.post(`/projects/${id}/baselines/${baselineId}/activate`, undefined, ifMatch(etag)),
+  );
+}
+
+export async function deleteBaseline(id: string, baselineId: string, etag: string) {
+  return result(await http.delete(`/projects/${id}/baselines/${baselineId}`, ifMatch(etag)));
+}
+
+/** Moves the project to the trash. */
+export async function deleteProject(id: string, etag: string): Promise<void> {
+  await http.delete(`/projects/${id}`, ifMatch(etag));
+}

@@ -1,28 +1,21 @@
 import { Gantt } from '@/features/gantt/Gantt';
 import { GanttLegend } from '@/features/gantt/GanttLegend';
-import { ConflictDialog } from './ConflictDialog';
 import { FilterBar } from './FilterBar';
 import { NewWorkstreamDialog } from './NewWorkstreamDialog';
 import { PlanGrid } from './PlanGrid';
-import { SaveStatus } from './SaveStatus';
 import { TaskPanel } from './TaskPanel';
 import { WorkPlanToolbar } from './WorkPlanToolbar';
 import { buildRows, filterTasks } from './rows';
-import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { keys } from '@/api/keys';
 import { usePublicConfig } from '@/features/session/useSession';
 import { usePeopleNames } from './usePeopleNames';
-import { usePlanDraft } from './usePlanDraft';
-import { usePlanEditor } from './usePlanEditor';
+import type { PlanEditor } from './usePlanEditor';
 import { NO_FILTERS, useWorkPlanUi } from './useWorkPlanUi';
 
 /** The Work Plan tab: toolbar, grid and Gantt side by side, and the task panel. */
-export function WorkPlan({ projectId }: { projectId: string }) {
-  const editor = usePlanEditor(projectId);
+export function WorkPlan({ editor }: { editor: PlanEditor }) {
   const { people, nameOf } = usePeopleNames();
   const ui = useWorkPlanUi();
-  const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
   const workWeek = usePublicConfig().data?.workWeek;
   const { project, plan, today } = editor;
@@ -35,10 +28,6 @@ export function WorkPlan({ projectId }: { projectId: string }) {
   const rows = buildRows(tasks, ui.groupBy, project, plan, ui.collapsed, nameOf, unfiltered);
   const groupKeys = rows.filter((r) => r.kind === 'group').map((r) => r.key);
   const selected = project.tasks.find((t) => t.id === ui.selectedTaskId) ?? null;
-  const reload = () => {
-    usePlanDraft.getState().discard();
-    void queryClient.invalidateQueries({ queryKey: keys.project(projectId) });
-  };
 
   return (
     <div className="space-y-3">
@@ -49,7 +38,6 @@ export function WorkPlan({ projectId }: { projectId: string }) {
           onAddTask={() => ui.select(editor.addTask(null))}
           onAddWorkstream={() => setAdding(true)}
         />
-        <SaveStatus status={editor.status} onSave={editor.saveNow} />
       </div>
       <FilterBar project={project} nameOf={nameOf} />
       {editor.scheduleError && (
@@ -123,7 +111,6 @@ export function WorkPlan({ projectId }: { projectId: string }) {
         onClose={() => setAdding(false)}
         onAdd={editor.addWorkstream}
       />
-      <ConflictDialog open={editor.status === 'conflict'} onReload={reload} />
     </div>
   );
 }

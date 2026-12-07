@@ -28,3 +28,7 @@ copies upgrade by merging a tag.
   blocked windows, owner time off, milestone diamonds and targets, drag to pin); task side panel with
   dependencies, milestones and the "why this date" explanation; the schedule is recalculated in the
   browser on every edit; autosave with a conflict dialog; an error boundary around all pages.
+- Phase 5: Milestones tab (add, edit, delete; target, baseline, forecast, variance, confidence); Summary tab
+  (health, launch forecast against target and baseline, milestones, top risks, warnings, slips);
+  Settings tab (details, members and capacity, sharing, baselines, delete project); baseline routes in the
+  API; project cards show "±N wd vs baseline".

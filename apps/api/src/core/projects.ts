@@ -13,6 +13,7 @@ import {
 import {
   PLAN_FIELDS,
   SCHEMA_VERSION,
+  baselineInput,
   createProjectInput,
   project as projectSchema,
   sharingInput,
@@ -28,6 +29,7 @@ import { HttpError } from '../errors.js';
 import { keys } from '../keys.js';
 import type { Scope } from './calendar.js';
 import { ComputedStore, type ComputedOptions } from './computedStore.js';
+import { snapshotOf, withActiveBaseline, withNewBaseline, withoutBaseline } from './baselines.js';
 import { HistoryStore } from './historyStore.js';
 import { IndexStore } from './indexStore.js';
 
@@ -222,6 +224,43 @@ export class ProjectService {
       diff(pick(project as never), pick(merged as never)),
       via,
     );
+  }
+
+  /**
+   * The baseline routes: owner, editors and admins. Setting one records dates from a fresh
+   * scheduler run, never from the cache. `who` and `when` come from the server.
+   */
+  async setBaseline(actor: Actor, id: string, raw: unknown, ifMatch: string | undefined) {
+    const { label } = baselineInput.parse(raw);
+    return this.changeBaselines(actor, id, ifMatch, async (p) =>
+      withNewBaseline(p, {
+        id: randomUUID(),
+        label,
+        setBy: actor.alias,
+        setAt: this.clock.now(),
+        ...snapshotOf(await this.computed.calculate(p, await this.computed.context())),
+      }),
+    );
+  }
+
+  activateBaseline(actor: Actor, id: string, bid: string, ifMatch: string | undefined) {
+    return this.changeBaselines(actor, id, ifMatch, (p) => withActiveBaseline(p, bid));
+  }
+
+  deleteBaseline(actor: Actor, id: string, bid: string, ifMatch: string | undefined) {
+    return this.changeBaselines(actor, id, ifMatch, (p) => withoutBaseline(p, bid));
+  }
+
+  private async changeBaselines(
+    actor: Actor,
+    id: string,
+    ifMatch: string | undefined,
+    change: (p: Project) => Project['baselines'] | Promise<Project['baselines']>,
+  ): Promise<Saved> {
+    const { project, etag } = await this.loadForWrite(actor, id, ifMatch, canEditPlan);
+    const baselines = await change(project);
+    const changes = diff({ baselines: project.baselines }, { baselines });
+    return this.commit(actor, project, etag, { ...project, baselines }, changes, 'ui');
   }
 
   /** PUT /projects/:id/sharing: owner and admins only. */

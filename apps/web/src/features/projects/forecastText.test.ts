@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forecastText } from './forecastText';
+import { forecastText, varianceText } from './forecastText';
 
 describe('forecastText', () => {
   it('shows progress and a concrete forecast', () => {
@@ -39,5 +39,19 @@ describe('forecastText', () => {
         launchForecast: { date: '2026-12-10', kind: 'concrete', reason: null },
       }),
     ).toBe('launch forecast Thu 12/10');
+  });
+});
+
+describe('varianceText', () => {
+  it('shows late, early and on-baseline forecasts', () => {
+    expect(varianceText(3, 'concrete')).toBe('+3 wd');
+    expect(varianceText(-2, 'concrete')).toBe('−2 wd');
+    expect(varianceText(0, 'concrete')).toBe('On baseline');
+  });
+  it('treats earliest possible as a lower bound, and says nothing without a forecast', () => {
+    expect(varianceText(3, 'earliestPossible')).toBe('≥ +3 wd');
+    expect(varianceText(0, 'earliestPossible')).toBe('≥ +0 wd');
+    expect(varianceText(3, 'none')).toBeNull();
+    expect(varianceText(null, 'concrete')).toBeNull();
   });
 });
