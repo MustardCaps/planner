@@ -62,3 +62,21 @@ test('Mine shows only projects you are on', async ({ browser }) => {
   await page.getByRole('button', { name: 'All' }).click();
   await expect(card(page, 'Customer Portal')).toBeVisible();
 });
+
+test('the seeded Customer Portal card shows health, progress and a launch forecast', async ({
+  browser,
+}) => {
+  const page = await signInAs(browser, 'avery');
+  const portal = card(page, 'Customer Portal');
+  await expect(portal.getByLabel(/^Health: /)).toHaveText('Green');
+  await expect(portal.getByRole('progressbar', { name: 'Percent complete' })).toBeVisible();
+  await expect(portal.getByText(/% complete · launch forecast \w{3} \d+\/\d+/)).toBeVisible();
+
+  // A project with no tasks says why it has no forecast, rather than showing a blank.
+  const name = unique('Empty plan');
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByLabel('Name').fill(name);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(card(page, name).getByText('No forecast: the project has no tasks')).toBeVisible();
+  await expect(card(page, name).getByLabel(/^Health: /)).toHaveText('Amber');
+});

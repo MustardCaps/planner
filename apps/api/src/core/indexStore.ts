@@ -4,6 +4,7 @@ import {
   indexDoc,
   project as projectSchema,
   type IndexDoc,
+  type ComputedProject,
   type IndexEntry,
   type Project,
 } from '@planner/schema';
@@ -22,9 +23,11 @@ export class IndexStore {
   constructor(
     private readonly storage: Storage,
     private readonly clock: Clock,
+    /** Supplies a project's calculated summary when the whole index is rebuilt. */
+    private readonly summarize: (p: Project) => Promise<ComputedProject | null> = async () => null,
   ) {}
 
-  entryFor(p: Project): IndexEntry {
+  entryFor(p: Project, c: ComputedProject | null = null): IndexEntry {
     return {
       id: p.id,
       name: p.name,
@@ -33,6 +36,15 @@ export class IndexStore {
       editors: p.editors,
       viewers: p.viewers,
       revision: p.revision,
+      ...(c
+        ? {
+            percentComplete: c.percentComplete,
+            health: c.health,
+            healthReason: c.healthReason,
+            launchForecast: c.launchForecast,
+            varianceWd: c.varianceWd,
+          }
+        : {}),
     };
   }
 
@@ -92,7 +104,10 @@ export class IndexStore {
         if (key === keys.index || !key.endsWith('.json')) continue;
         const doc = await this.storage.get(key);
         const parsed = doc ? projectSchema.safeParse(JSON.parse(doc.data)) : null;
-        if (parsed?.success && !parsed.data.deletedAt) entries.push(this.entryFor(parsed.data));
+        if (parsed?.success && !parsed.data.deletedAt) {
+          const summary = await this.summarize(parsed.data).catch(() => null);
+          entries.push(this.entryFor(parsed.data, summary));
+        }
       }
       const next: IndexDoc = {
         schemaVersion: SCHEMA_VERSION,

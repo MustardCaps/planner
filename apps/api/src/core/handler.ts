@@ -9,6 +9,7 @@ import type { Clock } from '../clock.js';
 import { publicAuth, type Config } from '../config.js';
 import { HttpError } from '../errors.js';
 import { keys } from '../keys.js';
+import { resolveHolidays } from '../registry.js';
 import { ProjectService } from './projects.js';
 
 export interface ApiRequest {
@@ -41,7 +42,11 @@ export interface ApiDeps {
 }
 
 export function createApi({ config, storage, clock, auth }: ApiDeps) {
-  const projects = new ProjectService(storage, clock);
+  const projects = new ProjectService(storage, clock, {
+    workWeek: config.calendar.workWeek,
+    holidays: resolveHolidays(config),
+    key: `${config.holidays.adapter}:${config.calendar.workWeek.join('')}`,
+  });
 
   const actorFor = (user: AuthUser): Actor => ({
     alias: user.alias,

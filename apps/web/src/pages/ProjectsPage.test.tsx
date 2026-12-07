@@ -1,3 +1,4 @@
+import type { ProjectCard } from '@planner/schema';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -14,8 +15,19 @@ const card = (
   name: string,
   owner: string,
   isPrivate: boolean,
-  membership: string | null,
-) => ({ id, name, ownerAlias: owner, isPrivate, membership });
+  membership: ProjectCard['membership'],
+): ProjectCard => ({
+  id,
+  name,
+  ownerAlias: owner,
+  isPrivate,
+  membership,
+  percentComplete: 40,
+  health: 'amber',
+  healthReason: 'Amber: launch forecast is 2 working days after the target',
+  launchForecast: { date: '2026-12-10', kind: 'concrete', reason: null },
+  varianceWd: null,
+});
 let me = { alias: 'olive', name: 'Olive', email: 'o@example.test', isAdmin: false };
 const defaultCards = () => [
   card('1', 'Portal', 'olive', false, 'owner'),
@@ -54,6 +66,35 @@ describe('Projects page', () => {
     expect(await screen.findByText('Portal')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Private project' })).toBeInTheDocument();
     expect(screen.getByText('Other')).toBeInTheDocument();
+  });
+
+  it('shows health with its reason, progress, and the launch forecast on each card', async () => {
+    cards = [card('1', 'Portal', 'olive', false, 'owner')];
+    renderWithProviders(<ProjectsPage />);
+    expect(await screen.findByText('Portal')).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/Health: Amber: launch forecast is 2 working days/),
+    ).toHaveTextContent('Amber');
+    expect(screen.getByRole('progressbar', { name: 'Percent complete' })).toHaveAttribute(
+      'aria-valuenow',
+      '40',
+    );
+    expect(screen.getByText('40% complete · launch forecast Thu 12/10')).toBeInTheDocument();
+  });
+
+  it('says why when there is no forecast', async () => {
+    cards = [
+      {
+        ...card('1', 'Empty', 'olive', false, 'owner'),
+        percentComplete: null,
+        health: 'amber',
+        healthReason: 'Amber: the launch has no forecast',
+        launchForecast: { date: null, kind: 'none', reason: 'the project has no tasks' },
+      },
+    ];
+    renderWithProviders(<ProjectsPage />);
+    expect(await screen.findByText('No forecast: the project has no tasks')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
   it('Mine hides projects you are not on', async () => {

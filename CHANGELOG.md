@@ -10,3 +10,11 @@ copies upgrade by merging a tag.
   (`fs`, `memory`) with a contract suite; dev-stub and OIDC sign-in with a contract suite and a
   mock provider; project save rules (revision, History, project list repair); permissions module;
   Projects page, New project form and Sharing dialog.
+- Phase 2: the scheduling engine (`packages/scheduler`: working calendar, dependency graph with loop
+  detection, per-task dates with pins and capacity, "earliest possible" and "no forecast" with
+  reasons, milestone and launch forecasts, baseline variance, blocked-window warnings,
+  over-allocation, weekly load, health rule, percent complete); holiday providers (`none`,
+  `us-federal`) with a contract suite; the API calculates on save and on stale reads and records
+  actual dates from status changes; Projects cards show health, progress and the launch forecast;
+  the "Customer Portal" demo project in `npm run seed`.
+- Fix: build-info files are no longer committed (a clean checkout failed `npm run typecheck`).
