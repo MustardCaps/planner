@@ -11,6 +11,7 @@ import { GanttMilestones } from './GanttMilestones';
 import {
   calendarBands,
   chartRange,
+  MIN_DAYS,
   makeScale,
   shiftDate,
   timeOffBands,
@@ -55,7 +56,7 @@ export function Gantt({
     ...Object.values(plan?.milestones ?? {}).map((m) => m.forecast),
     ...project.milestones.map((m) => m.target),
   ];
-  const range = chartRange(dates, today);
+  const range = chartRange(dates, today, MIN_DAYS[zoom]);
   const scale = makeScale(range.from, range.to, zoom);
   const offsets = rowOffsets(rows, density);
   const bands = calendarBands(scale, {

@@ -37,10 +37,20 @@ export function makeScale(from: string, to: string, zoom: Zoom): Scale {
 export const shiftDate = (date: string, days: number): string =>
   toPlainDate(date).add({ days }).toString();
 
-/** The dates the chart should cover: the whole plan, today, and some room either side. */
-export function chartRange(dates: readonly (string | null | undefined)[], today: string) {
+/** Fewest days the chart spans at each zoom, so a small plan still fills a wide screen. */
+export const MIN_DAYS: Record<Zoom, number> = { day: 90, week: 200, month: 600 };
+
+/** The dates the chart should cover: the whole plan, today, room either side, and at least `minDays`. */
+export function chartRange(
+  dates: readonly (string | null | undefined)[],
+  today: string,
+  minDays = 0,
+) {
   const all = [...dates, today].filter((d): d is string => !!d).sort();
-  return { from: shiftDate(all[0]!, -7), to: shiftDate(all.at(-1)!, 21) };
+  const from = shiftDate(all[0]!, -7);
+  const to = shiftDate(all.at(-1)!, 21);
+  const span = toPlainDate(from).until(toPlainDate(to), { largestUnit: 'days' }).days + 1;
+  return { from, to: span < minDays ? shiftDate(from, minDays - 1) : to };
 }
 
 export interface Band {

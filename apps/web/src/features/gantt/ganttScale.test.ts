@@ -22,6 +22,11 @@ describe('positions', () => {
   it('gives a one-day task a bar one day wide', () => {
     expect(spanOf(scale, '2026-12-08', '2026-12-08').width).toBe(10);
   });
+  it('stretches a small plan so the chart still fills the screen', () => {
+    const r = chartRange(['2026-12-10'], '2026-12-06', 100);
+    expect(r.from).toBe('2026-11-29');
+    expect(r.to).toBe('2027-03-08'); // 100 days counting the first
+  });
   it('turns an x position back into a date', () => {
     expect(dateAtX(scale, 34)).toBe('2026-12-10');
     expect(dateAtX(scale, 0)).toBe('2026-12-07');
