@@ -1,0 +1,24 @@
+# An example: the planner container with a local Postgres as its storage (ssl is off here: set
+# "ssl": false in planner.config.json when trying it). Replace with how
+# {{Company}}'s platform runs containers. Secrets come from the environment, not from this file.
+#   PLANNER_PG_PASSWORD=... docker compose -f deploy/{{company}}/infra/compose.yml up
+services:
+  planner:
+    build:
+      context: ../../..
+      args:
+        PLANNER_CONFIG_FILE: deploy/{{company}}/planner.config.json
+        PLANNER_SDKS: pg
+    ports: ['8787:8787']
+    environment:
+      PLANNER_PG_URL: postgres://planner:${PLANNER_PG_PASSWORD:?set PLANNER_PG_PASSWORD}@db:5432/planner
+    depends_on: [db]
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: planner
+      POSTGRES_PASSWORD: ${PLANNER_PG_PASSWORD:?set PLANNER_PG_PASSWORD}
+      POSTGRES_DB: planner
+    volumes: ['planner-data:/var/lib/postgresql/data']
+volumes:
+  planner-data:

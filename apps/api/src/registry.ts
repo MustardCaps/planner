@@ -1,10 +1,15 @@
 import {
+  azureBlobStorage,
   devStubAuth,
   FsStorage,
   manualDirectory,
   MemoryStorage,
+  microsoftGraphDirectory,
   noHolidays,
   oidcAuth,
+  postgresStorage,
+  s3Storage,
+  sharepointStorage,
   usFederalHolidays,
   type DirectoryProvider,
   type HolidayProvider,
@@ -23,7 +28,7 @@ type Options = Record<string, unknown>;
 type StorageFactory = (options: Options) => Storage;
 type AuthFactory = (options: Options, storage: Storage) => AuthAdapter;
 type HolidayFactory = () => HolidayProvider;
-type DirectoryFactory = () => DirectoryProvider;
+type DirectoryFactory = (options: Options) => DirectoryProvider;
 
 /** A company plug-in module (under deploy/<company>/plugins/) default-exports one of these. */
 export interface Plugin {
@@ -36,6 +41,10 @@ export interface Plugin {
 const storages: Record<string, StorageFactory> = {
   fs: (o) => new FsStorage(String(o.dir ?? './data')),
   memory: () => new MemoryStorage(),
+  'azure-blob': azureBlobStorage,
+  s3: s3Storage,
+  sharepoint: sharepointStorage,
+  postgres: postgresStorage,
 };
 
 const holidayProviders: Record<string, HolidayFactory> = {
@@ -43,7 +52,10 @@ const holidayProviders: Record<string, HolidayFactory> = {
   'us-federal': usFederalHolidays,
 };
 
-const directories: Record<string, DirectoryFactory> = { manual: manualDirectory };
+const directories: Record<string, DirectoryFactory> = {
+  manual: manualDirectory,
+  'microsoft-graph': microsoftGraphDirectory,
+};
 
 const auths: Record<string, AuthFactory> = {
   'dev-stub': (_o, storage) =>
@@ -86,4 +98,4 @@ export const resolveAuth = (config: Config, storage: Storage): AuthAdapter =>
 export const resolveHolidays = (config: Config): HolidayProvider =>
   pick('holidays', holidayProviders, config.holidays.adapter)();
 export const resolveDirectory = (config: Config): DirectoryProvider =>
-  pick('directory', directories, config.directory.adapter)();
+  pick('directory', directories, config.directory.adapter)(config.directory.options as Options);

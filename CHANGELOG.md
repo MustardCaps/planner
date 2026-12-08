@@ -39,3 +39,9 @@ copies upgrade by merging a tag.
   History tab with filters; Admin page (extra planner admins, health threshold, trash with restore, Rebuild
   index); `npm run export` and `npm run import` for full backups, restore into an empty store (with the
   restore marker, `--force`, validation and `pre-restore/`), and shareable exports of chosen projects.
+- Phase 8: deployment kit. Storage adapters `azure-blob`, `s3`, `sharepoint` and `postgres` and the
+  `microsoft-graph` directory, each passing its contract suite against an in-process fake (and against an
+  emulator when one is set up); `container`, `aws-lambda` and `azure-functions` hosts with a shared host contract
+  and `GET /healthz`; a non-root `Dockerfile`; `npm run new-deployment` with `container`, `azure` and `aws`
+  templates (config, README, CI pipeline, nightly backup, infrastructure example); `docs/deploying.md`,
+  `docs/adapters.md` and `docs/upstream-sync.md`. Config: `directory` accepts `options`.

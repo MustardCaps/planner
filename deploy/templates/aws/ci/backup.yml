@@ -1,0 +1,30 @@
+# Scheduled backup of {{Company}}'s planner data. Copy to .github/workflows/{{company}}-backup.yml.
+# The backup holds emails and notes, so it goes to {{Company}}'s own approved storage, never to a
+# GitHub artifact.
+name: {{company}} backup
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - run: npm install --no-save @aws-sdk/client-s3
+      - run: npm run export -- --config deploy/{{company}}/planner.config.json --out planner-backup.zip
+      - run: aws s3 cp planner-backup.zip "s3://{{company}}-planner-backups/planner-$(date +%F).zip"
+      - run: rm planner-backup.zip
