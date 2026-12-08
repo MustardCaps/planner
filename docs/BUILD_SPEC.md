@@ -678,6 +678,7 @@ docs/                BUILD_SPEC.md, HOW_TO_BUILD.md, architecture.md, adapters.m
                      deploying.md, upstream-sync.md
 .github/             workflows/ (CI), copilot-instructions.md (rules for Copilot)
 CLAUDE.md            rules for Claude Code (points at this spec)
+AGENTS.md            link to CLAUDE.md, for agents that read this name
 planner.config.example.json   LICENSE   CHANGELOG.md   README.md
 ```
 
