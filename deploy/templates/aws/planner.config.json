@@ -1,0 +1,31 @@
+{
+  "org": {
+    "name": "{{Company}}",
+    "shortName": "{{Company}}",
+    "logoUrl": null,
+    "theme": { "accent": "#5b5bd6" }
+  },
+  "storage": {
+    "adapter": "s3",
+    "options": { "bucket": "{{company}}-planner-data", "region": "us-east-1" }
+  },
+  "host": { "adapter": "aws-lambda", "options": {} },
+  "auth": {
+    "adapter": "oidc",
+    "options": {
+      "issuer": "https://idp.example.test/",
+      "audience": "planner-api",
+      "clientId": "planner-web"
+    }
+  },
+  "directory": { "adapter": "manual", "options": {} },
+  "holidays": { "adapter": "us-federal" },
+  "calendar": { "workWeek": [1, 2, 3, 4, 5], "timeZone": "America/Los_Angeles" },
+  "admins": { "aliases": [], "group": null },
+  "access": { "allowedGroups": [], "allowedEmails": [] },
+  "ai": { "adapter": null, "maxToolCalls": 10 },
+  "restore": { "drainSeconds": 60 },
+  "deploy": { "target": null, "previewTarget": null },
+  "features": { "mcp": false, "chatbot": false },
+  "plugins": []
+}

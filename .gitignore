@@ -14,3 +14,6 @@ data/
 .e2e-data/
 .sso-data/
 *.tsbuildinfo
+
+# The deployment templates hold placeholders only, so their configs are tracked.
+!deploy/templates/*/planner.config.json
