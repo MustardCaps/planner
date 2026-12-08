@@ -15,7 +15,7 @@ export const configSchema = z.object({
   storage: adapter(z.record(z.string(), z.unknown())),
   host: adapter(z.record(z.string(), z.unknown())),
   auth: adapter(z.record(z.string(), z.unknown())),
-  directory: z.object({ adapter: z.string() }),
+  directory: adapter(z.record(z.string(), z.unknown())),
   holidays: z.object({ adapter: z.string() }),
   calendar: z.object({
     workWeek: z.array(z.number().int().min(0).max(6)).min(1),

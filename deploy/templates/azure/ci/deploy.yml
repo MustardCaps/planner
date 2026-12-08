@@ -1,0 +1,71 @@
+# {{Company}} pipeline: lint -> typecheck -> test -> build -> deploy to test -> manual approval ->
+# deploy to production. Copy to .github/workflows/{{company}}-deploy.yml.
+# Needs, per environment: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (GitHub OIDC
+# federation, no stored password) and the function app name in the FUNCTION_APP variable.
+# The "production" environment should have required reviewers: that is the manual approval.
+name: {{company}} deploy
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: |
+          mkdir -p deploy/{{company}}/api/dist
+          cp apps/api/dist/*.js deploy/{{company}}/api/dist/
+          cp deploy/{{company}}/planner.config.json deploy/{{company}}/api/planner.config.json
+          npm install --omit=dev --prefix deploy/{{company}}/api
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api
+          path: deploy/{{company}}/api
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: apps/web/dist
+  deploy-test:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: test
+    steps:
+      - uses: actions/download-artifact@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ vars.FUNCTION_APP }}
+          package: api
+      # Publish the "web" artifact to Static Web Apps or Blob static hosting here.
+  deploy-production:
+    needs: deploy-test
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/download-artifact@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ vars.FUNCTION_APP }}
+          package: api
+      # Publish the "web" artifact here too.

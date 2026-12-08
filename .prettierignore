@@ -5,3 +5,6 @@ data
 package-lock.json
 *.md
 planner.config.example.json
+# Template YAML holds {{company}} placeholders until new-deployment fills them in, so it is not valid YAML yet.
+deploy/templates/**/*.yml
+deploy/templates/**/*.yaml

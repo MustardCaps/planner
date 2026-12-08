@@ -1,0 +1,27 @@
+# Scheduled backup of {{Company}}'s planner data. Copy to .github/workflows/{{company}}-backup.yml.
+# The backup holds emails and notes, so it goes to {{Company}}'s own approved storage, never to a
+# GitHub artifact.
+name: {{company}} backup
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save pg
+      - run: npm run export -- --config deploy/{{company}}/planner.config.json --out planner-backup.zip
+        env:
+          PLANNER_PG_URL: ${{ secrets.PLANNER_PG_URL }}
+      # Copy planner-backup.zip to {{Company}}'s approved backup location, then delete it.

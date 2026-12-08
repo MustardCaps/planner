@@ -5,6 +5,17 @@ copies upgrade by merging a tag.
 
 ## Unreleased
 
+- Phase 8: deployment kit. Storage adapters `azure-blob`, `s3`, `sharepoint` and `postgres` and the
+  `microsoft-graph` directory, each passing its contract suite against an in-process fake (and against an
+  emulator when one is set up); `container`, `aws-lambda` and `azure-functions` hosts with a shared host contract
+  and `GET /healthz`; a non-root `Dockerfile`; `npm run new-deployment` with `container`, `azure` and `aws`
+  templates (config, README, CI pipeline, nightly backup, infrastructure example); `docs/deploying.md`,
+  `docs/adapters.md` and `docs/upstream-sync.md`. Config: `directory` accepts `options`.
+
+## 1.0.0
+
+Phases 1 to 7, tagged `v1.0.0`.
+
 - Initial spec and build instructions.
 - Phase 1: monorepo skeleton and tooling; config loading; Temporal date shim; storage adapters
   (`fs`, `memory`) with a contract suite; dev-stub and OIDC sign-in with a contract suite and a

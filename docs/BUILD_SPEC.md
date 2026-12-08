@@ -996,6 +996,34 @@ company.
 6. STOP. Deploying into an actual company happens in that company's copy, following
    `docs/deploying.md`, not in the core.
 
+**Decisions made while building Phase 8** (agreed during the build):
+- *Not in this phase:* `npm run deploy` / `deploy:preview` and the Vercel demo target from "Deploying from your
+  laptop" (they are not in the task list above). They can be added later.
+- *Cloud SDKs* (`@azure/storage-blob`, `@azure/identity`, `@aws-sdk/client-s3`, `pg`) are optional peer
+  dependencies of `packages/adapters`, imported on first use and kept out of the API bundle. A deployment
+  installs only the ones its config names (the Dockerfile takes `PLANNER_SDKS`). SharePoint and the Graph
+  directory use plain `fetch` against Microsoft Graph, with no SDK.
+- *Proof.* Every storage adapter passes the storage contract against an in-process fake of its service on every
+  `npm test`, and against a real emulator (`dev/emulators.yml`: Azurite, MinIO, Postgres) when its variables are
+  set; those emulator suites are skipped otherwise and **have not been run**. The fakes copy each service's
+  conditional-write rules but cannot prove the service behaves that way.
+- *Postgres.* The `data` column is `text`, not `JSONB`: the contract stores arbitrary strings and History is
+  JSON Lines, and `JSONB` would also rewrite whitespace and key order. `etag` is `md5(data)` computed in the
+  database, so an append and a move are each one statement.
+- *Blob stores* (`azure-blob`, `s3`, `sharepoint`) share `BlobStorage`: a put is a conditional write, an append
+  reads and writes back with `ifMatch` (retrying), and a move is write then delete. `sharepoint` reads the
+  driveItem eTag before the content, so a write in between can only cause a conflict, never a lost update, and
+  refuses documents over 4 MB.
+- *Config.* `directory` now takes `options` like the other kinds (`{ "adapter": "manual" }` still works).
+- *Hosts.* `local` and `container` are the same server (`container` listens on all interfaces and stops cleanly on
+  SIGTERM); both answer `GET /healthz`. `aws-lambda` and `azure-functions` are entered through `dist/lambda.js`
+  and `dist/azure.js`, and `npm start` explains that if config names them. All four share `runApi`, and one host
+  contract suite. The `header` sign-in adapter is still not built.
+- *Templates.* `npm run new-deployment -- <company> [--template container|azure|aws]` (default `container`) fills
+  in `deploy/templates/<template>/`. The infrastructure files and CI pipelines are examples that have not been
+  deployed from the core. Backups go to the company's own storage, never to a CI artifact.
+- *Lint.* Code under `deploy/` may import cloud SDKs (it is the company's own code); the core still may not.
+
 ## Phase 9 — MCP server
 
 So people can read and update plans from any MCP client instead of the UI.

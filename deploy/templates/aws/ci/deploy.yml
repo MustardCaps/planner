@@ -1,0 +1,62 @@
+# {{Company}} pipeline: lint -> typecheck -> test -> build -> deploy to test -> manual approval ->
+# deploy to production. Copy to .github/workflows/{{company}}-deploy.yml.
+# Needs, per environment: AWS_ROLE_ARN (GitHub OIDC federation, no stored keys) and the stack name
+# in the STACK variable. The "production" environment should have required reviewers: that is the
+# manual approval.
+name: {{company}} deploy
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: |
+          mkdir -p deploy/{{company}}/build
+          cp apps/api/dist/*.js deploy/{{company}}/build/
+          cp deploy/{{company}}/planner.config.json deploy/{{company}}/build/planner.config.json
+          echo '{"type":"module"}' > deploy/{{company}}/build/package.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deploy
+          path: |
+            deploy/{{company}}/build
+            deploy/{{company}}/infra
+            apps/web/dist
+  deploy-test:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: test
+    steps:
+      - uses: actions/download-artifact@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - run: sam deploy --template-file deploy/{{company}}/infra/template.yaml --stack-name "${{ vars.STACK }}" --capabilities CAPABILITY_IAM --resolve-s3
+      # Sync apps/web/dist to the web bucket here.
+  deploy-production:
+    needs: deploy-test
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/download-artifact@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - run: sam deploy --template-file deploy/{{company}}/infra/template.yaml --stack-name "${{ vars.STACK }}" --capabilities CAPABILITY_IAM --resolve-s3
+      # Sync apps/web/dist to the web bucket here too.

@@ -1,0 +1,45 @@
+# {{Company}} pipeline: lint -> typecheck -> test -> build image -> deploy to test -> manual approval
+# -> deploy to production. Copy to .github/workflows/{{company}}-deploy.yml.
+# The "deploy" steps are placeholders: replace them with {{Company}}'s platform command.
+# The manual approval is a GitHub environment named "production" with required reviewers.
+name: {{company}} deploy
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+  image:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: >
+          docker build -t planner:${{ github.sha }}
+          --build-arg PLANNER_CONFIG_FILE=deploy/{{company}}/planner.config.json
+          --build-arg PLANNER_SDKS="pg" .
+      # Push the image to {{Company}}'s registry here.
+  deploy-test:
+    needs: image
+    runs-on: ubuntu-latest
+    environment: test
+    steps:
+      - run: echo "Deploy planner:${{ github.sha }} to the test environment"
+  deploy-production:
+    needs: deploy-test
+    runs-on: ubuntu-latest
+    environment: production # required reviewers on this environment = the manual approval
+    steps:
+      - run: echo "Deploy planner:${{ github.sha }} to production"

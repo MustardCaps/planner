@@ -1,0 +1,41 @@
+{
+  "org": {
+    "name": "{{Company}}",
+    "shortName": "{{Company}}",
+    "logoUrl": null,
+    "theme": { "accent": "#5b5bd6" }
+  },
+  "storage": {
+    "adapter": "azure-blob",
+    "options": {
+      "container": "planner",
+      "accountUrl": "https://{{companyCompact}}planner.blob.core.windows.net"
+    }
+  },
+  "host": { "adapter": "azure-functions", "options": {} },
+  "auth": {
+    "adapter": "oidc",
+    "options": {
+      "issuer": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0",
+      "audience": "api://planner",
+      "clientId": "00000000-0000-0000-0000-000000000000"
+    }
+  },
+  "directory": {
+    "adapter": "microsoft-graph",
+    "options": {
+      "tenantId": "00000000-0000-0000-0000-000000000000",
+      "clientId": "00000000-0000-0000-0000-000000000000",
+      "clientSecretEnv": "PLANNER_GRAPH_CLIENT_SECRET"
+    }
+  },
+  "holidays": { "adapter": "us-federal" },
+  "calendar": { "workWeek": [1, 2, 3, 4, 5], "timeZone": "America/Los_Angeles" },
+  "admins": { "aliases": [], "group": null },
+  "access": { "allowedGroups": [], "allowedEmails": [] },
+  "ai": { "adapter": null, "maxToolCalls": 10 },
+  "restore": { "drainSeconds": 60 },
+  "deploy": { "target": null, "previewTarget": null },
+  "features": { "mcp": false, "chatbot": false },
+  "plugins": []
+}

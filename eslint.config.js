@@ -94,6 +94,15 @@ export default tseslint.config(
     },
   },
   {
+    // A company's own code under deploy/ (plug-ins, the Azure function wrapper) may use cloud SDKs.
+    files: ['deploy/**/*.{js,mjs,ts}'],
+    rules: {
+      ...imports(NO_POLYFILL),
+      'no-restricted-globals': 'off',
+      'no-restricted-syntax': 'off',
+    },
+  },
+  {
     // The scheduler is pure: no I/O.
     files: ['packages/scheduler/src/**/*.ts'],
     rules: imports(FROM_DEPLOY, NO_CLOUD, NO_POLYFILL, {
