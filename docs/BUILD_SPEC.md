@@ -1093,8 +1093,13 @@ So people can read and update plans from any MCP client instead of the UI.
 
 A chat panel in the app, enabled by `features.chatbot`, for people who'd rather ask than click
 ("what's slipping on Customer Portal?", "mark CP-1.01 done", "Dana is out 12/22–1/2").
-- The model reaches the provider through the `ai` extension point. Ask me which provider to build
-  the first adapter for; each company picks its approved provider in config.
+- The model reaches the provider through the `ai` extension point. Each company picks its approved
+  provider **and the model** in config.
+- **Adapters to build**, in this order: Claude (Anthropic), then OpenAI (including the Azure-hosted
+  version), then GitHub Copilot (through the Copilot SDK). The Copilot one needs a helper process
+  running beside Planner, so it will not suit every host; check the SDK's current documentation
+  before building it. Microsoft 365 Copilot is not planned: we found no way for an app to choose
+  its model.
 - **Tools**: the chatbot is given only the Phase 9 **read** tools and `propose_change`. It never
   gets the write tools.
 - **How it's wired**:
