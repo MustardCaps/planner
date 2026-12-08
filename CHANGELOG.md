@@ -5,6 +5,13 @@ copies upgrade by merging a tag.
 
 ## Unreleased
 
+- Phase 9: MCP server (`features.mcp`). A remote Streamable HTTP server at `POST /mcp`, mounted by every host,
+  signing people in with the configured provider and running every tool as them through the API core: read
+  tools (`list_projects`, `get_project_summary`, `get_work_plan`, `get_task`, `get_milestones`, `get_resources`,
+  `get_raid`, `get_weekly_status`, `whats_changed`), write tools (`update_task`, `add_task`, `add_dependency`,
+  `add_raid_item`, `update_raid_item`, `add_time_off`, `set_baseline` with `confirm`, `draft_weekly_status`) that
+  report the dates they moved and why, and `propose_change`. New routes `POST /mutations` and `POST /previews`; the
+  shared mutation format in `packages/schema`; History records `via: mcp`. See `docs/mcp.md`.
 - Phase 8: deployment kit. Storage adapters `azure-blob`, `s3`, `sharepoint` and `postgres` and the
   `microsoft-graph` directory, each passing its contract suite against an in-process fake (and against an
   emulator when one is set up); `container`, `aws-lambda` and `azure-functions` hosts with a shared host contract

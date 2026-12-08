@@ -1,7 +1,7 @@
 import { ConflictError, type Storage } from '@planner/adapters';
 import type { Actor } from '@planner/permissions';
-import { peopleDoc } from '@planner/schema';
-import { ZodError } from 'zod';
+import { mutation, peopleDoc } from '@planner/schema';
+import { z, ZodError } from 'zod';
 import type { AuthAdapter, AuthUser } from '@planner/adapters';
 import { requireUser } from '../auth.js';
 import type { Clock } from '../clock.js';
@@ -10,7 +10,10 @@ import { HttpError } from '../errors.js';
 import { keys } from '../keys.js';
 import { resolveDirectory, resolveHolidays } from '../registry.js';
 import { CalendarService, type Scope } from './calendar.js';
+import { createMcpHandler, type McpHandler } from '@planner/mcp';
 import { AdminService } from './admin.js';
+import { MutationService } from './mutations.js';
+import type { Via } from './projectBase.js';
 import { PeopleService } from './people.js';
 import { ProjectService } from './projects.js';
 
@@ -20,6 +23,11 @@ export interface ApiRequest {
   user: AuthUser | null;
   body?: unknown;
   headers: Record<string, string | undefined>;
+  /**
+   * How the change is made, for History. Only code running inside the server sets it (the MCP
+   * server, the chatbot); HTTP hosts never pass it on, so a browser request is always `ui`.
+   */
+  via?: Via;
 }
 export interface ApiResponse {
   status: number;
@@ -54,6 +62,7 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
   const changed = (scope: Scope) => projects.recalculate(scope);
   const calendar = new CalendarService(storage, clock, holidays, changed);
   const team = new PeopleService(storage, resolveDirectory(config), changed);
+  const mutations = new MutationService(storage, clock, projects, calendar);
 
   /** Admins are the config's aliases and group, plus anyone an admin added in Admin → settings. */
   const actorFor = async (user: AuthUser): Promise<Actor> => ({
@@ -186,6 +195,18 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
       }
     }
 
+    if (method === 'POST' && (path === '/mutations' || path === '/previews')) {
+      const { mutation: m } = z.object({ mutation }).parse(req.body);
+      if (path === '/mutations')
+        return json(200, { outcome: await mutations.apply(actor, m, req.via ?? 'ui') });
+      const preview = await mutations.preview(actor, m);
+      return json(201, {
+        id: preview.id,
+        expiresAt: preview.expiresAt,
+        outcome: preview.outcome,
+      });
+    }
+
     const adminRoute = await adminRoutes(method, path, req, actor);
     if (adminRoute) return adminRoute;
 
@@ -261,12 +282,19 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
     }
   }
 
-  return {
-    handle,
-    authenticate: (headers: Record<string, string | undefined>) => auth.getUser(headers),
-    projects,
-    calendar,
-    people: team,
-  };
+  const authenticate = (headers: Record<string, string | undefined>) => auth.getUser(headers);
+
+  // The MCP server calls the routes above in-process, so it gets the same permission checks.
+  const mcp: McpHandler | null = config.features.mcp
+    ? createMcpHandler({
+        backend: { handle, authenticate },
+        issuer: publicAuth(config).authority ?? null,
+        name: config.org.name
+          ? `planner-${config.org.name}`.toLowerCase().replace(/\W+/g, '-')
+          : 'planner',
+      })
+    : null;
+
+  return { handle, authenticate, mcp, projects, calendar, people: team };
 }
 export type Api = ReturnType<typeof createApi>;

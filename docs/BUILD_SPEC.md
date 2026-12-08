@@ -101,7 +101,9 @@ MCP server ──► chatbot (Phases 9–10)
     /calendar/blocked-windows` replace the whole list, which is safe because only admins call them
     and admins see everything.
   - Admin: `GET/PUT /settings`, `POST /admin/reindex`.
-  - Previews and chat (Phases 9–10): `POST /previews`, `POST /previews/:id/apply`, `POST /chat`.
+  - Mutations and previews (Phase 9): `POST /mutations` (make one change in the shared mutation format) and
+    `POST /previews` (work out what it would do and store it). Phase 10 adds `POST /previews/:id/apply` and
+    `POST /chat`.
   - `GET /config/public` (branding, feature flags and the scheduling `today`).
 
   The core does authorization (see "Permissions"), validation (Zod) and scheduling on save and
@@ -1047,6 +1049,44 @@ So people can read and update plans from any MCP client instead of the UI.
 - Destructive or broad tools (`delete_task`, `set_baseline`, bulk updates) require a `confirm`
   argument and say what will happen first.
 - All writes go to History tagged `via: mcp`.
+
+- **Done when** (Phase 9): a person with edit rights can, from an MCP client, change a task's status and be told
+  which dates moved and why, and History records the change as `via: mcp`. A viewer's write is refused, a private
+  project they aren't on is a 404, and a request with no valid token gets a 401 that points at the identity
+  provider. `propose_change` returns the changes and moved dates, stores `previews/<id>.json`, and leaves the plan
+  and History untouched; the write made afterwards reports the same moved dates. The suite runs the official MCP
+  client against the local server.
+
+### Decisions made while building Phase 9
+
+- *Where it runs.* `apps/mcp` is a library, not a second process. `createApi` mounts it when `features.mcp` is on,
+  and every host (local, container, Lambda, Azure Functions) serves `POST /mcp` and
+  `GET /.well-known/oauth-protected-resource` through the same `runApi` path. It is stateless: one MCP server and
+  transport per request, JSON replies, no sessions and no server push (`GET /mcp` answers 405).
+- *The tools call the core, not storage.* Each tool is an in-process call to an API route as the signed-in user
+  (`GET /projects/:id`, `POST /mutations`, `POST /previews`...). `apps/mcp` imports nothing from `apps/api`; it
+  takes a small `{ handle, authenticate }` interface the core satisfies.
+- *Sign-in.* Clients send a bearer token from the configured provider; the same adapter that signs people into the
+  web app checks it. The 401 carries a `WWW-Authenticate` header pointing at the protected-resource metadata, which
+  names the OIDC issuer. Nothing was run against a real identity provider; whether a client can sign in by itself
+  depends on the provider (many need a pre-registered public client). With the local `dev-stub`, send
+  `Authorization: Bearer dev:<alias>`.
+- *`POST /mutations`.* The spec listed no route for the write tools, so this one is new: it takes
+  `{ mutation }` and returns `{ outcome }` (a summary, the field changes, the dates that moved with the
+  scheduler's reason, and warnings). It is an ordinary save, so permissions, `If-Match` checking inside the
+  server, revisions and History all apply. `POST /previews` takes the same body.
+- *`via`.* `ApiRequest.via` is set only by code inside the server; the hosts never pass it on, so a browser request
+  is always `ui` however its body is worded.
+- *Previews* are stored as specified (the mutation, the target's version, the scheduling inputs, the user, the
+  outcome, a 15-minute expiry). Expired ones are deleted the next time a preview is made. **Applying is Phase 10**:
+  until then a preview is only a description.
+- *Mutation format.* Zod schemas in `packages/schema/src/mutation.ts`; a task or RAID item is named by id or code.
+  Applying a mutation to a plan lives in `apps/api/src/core/mutationApply.ts` (it needs the scheduler's actual-dates
+  rule, which `packages/schema` cannot import).
+- *Confirm.* Only `set_baseline` needs `confirm: true`; without it the tool says what would happen and writes
+  nothing. `delete_task` is named in the confirm rule but not in the write-tool list, so it is **not built**.
+- *Read tools* return summaries built from `GET /projects/:id`. `get_weekly_status` returns the stored entries
+  (drafts have no live facts); `get_resources` is per-person open work and warnings, not the weekly heat map.
 
 ## Phase 10 — Chatbot
 

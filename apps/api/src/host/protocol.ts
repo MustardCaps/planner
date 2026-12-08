@@ -1,3 +1,4 @@
+import { isMcpPath } from '@planner/mcp';
 import type { Api } from '../core/handler.js';
 
 /** What every host (local, container, Lambda, Azure Functions) hands to the API core and gets back. */
@@ -18,6 +19,10 @@ export interface HostResponse {
 export const API_PREFIX = '/api';
 export const isApiPath = (path: string): boolean =>
   path === API_PREFIX || path.startsWith(`${API_PREFIX}/`);
+
+/** Paths the hosts hand to the API core: `/api/*`, plus the MCP server's two when it is switched on. */
+export const isHandledPath = (api: Api, path: string): boolean =>
+  isApiPath(path) || (api.mcp !== null && isMcpPath(path));
 
 const JSON_HEADERS = { 'content-type': 'application/json', 'cache-control': 'no-store' };
 const reply = (
@@ -46,6 +51,7 @@ export function lowerCaseHeaders(
  * parses the JSON body, signs the caller in, and shapes the answer. Hosts only translate formats.
  */
 export async function runApi(api: Api, req: HostRequest): Promise<HostResponse> {
+  if (api.mcp && isMcpPath(req.path)) return api.mcp({ ...req, method: req.method.toUpperCase() });
   if (!isApiPath(req.path)) return notFound();
   let body: unknown;
   if (req.body) {

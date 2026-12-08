@@ -197,16 +197,27 @@ export class ProjectService extends ProjectBase {
    * The baseline routes: owner, editors and admins. Setting one records dates from a fresh
    * scheduler run, never from the cache. `who` and `when` come from the server.
    */
-  async setBaseline(actor: Actor, id: string, raw: unknown, ifMatch: string | undefined) {
+  async setBaseline(
+    actor: Actor,
+    id: string,
+    raw: unknown,
+    ifMatch: string | undefined,
+    via: Via = 'ui',
+  ) {
     const { label } = baselineInput.parse(raw);
-    return this.changeBaselines(actor, id, ifMatch, async (p) =>
-      withNewBaseline(p, {
-        id: randomUUID(),
-        label,
-        setBy: actor.alias,
-        setAt: this.clock.now(),
-        ...snapshotOf(await this.computed.calculate(p, await this.computed.context())),
-      }),
+    return this.changeBaselines(
+      actor,
+      id,
+      ifMatch,
+      async (p) =>
+        withNewBaseline(p, {
+          id: randomUUID(),
+          label,
+          setBy: actor.alias,
+          setAt: this.clock.now(),
+          ...snapshotOf(await this.computed.calculate(p, await this.computed.context())),
+        }),
+      via,
     );
   }
 
@@ -223,11 +234,12 @@ export class ProjectService extends ProjectBase {
     id: string,
     ifMatch: string | undefined,
     change: (p: Project) => Project['baselines'] | Promise<Project['baselines']>,
+    via: Via = 'ui',
   ): Promise<Saved> {
     const { project, etag } = await this.loadForWrite(actor, id, ifMatch, canEditPlan);
     const baselines = await change(project);
     const changes = diff({ baselines: project.baselines }, { baselines });
-    return this.commit(actor, project, etag, { ...project, baselines }, changes, 'ui');
+    return this.commit(actor, project, etag, { ...project, baselines }, changes, via);
   }
 
   /** PUT /projects/:id/sharing: owner and admins only. */
