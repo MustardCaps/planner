@@ -20,9 +20,9 @@ for its hosting, storage, sign-in and settings.
 
 ## Hard rules
 
-- **Clean-room build.** The idea came from a walkthrough video of another company's internal tool.
-  Build only from the behaviour described in this spec; write all code fresh; do not look for,
-  import or reproduce code from that tool or any other private repository.
+- **Clean-room build.** The idea came from a walkthrough video of a tool a friend built, shared
+  with their permission. Build only from the behaviour described in this spec; write all code
+  fresh; do not look for, import or reproduce code from that tool or any private repository.
 - **The core repo is generic.** No employer names, logos, internal URLs, tenant IDs, holiday
   calendars specific to one company, real people's names, or secrets — in code, config, tests,
   seed data, docs or commit messages. Company specifics live only in a deployment folder inside
