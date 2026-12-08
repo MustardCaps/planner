@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import path from 'node:path';
 import type { Api } from '../core/handler.js';
-import { isApiPath, lowerCaseHeaders, runApi } from './protocol.js';
+import { isHandledPath, lowerCaseHeaders, runApi } from './protocol.js';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -41,7 +41,7 @@ export function startLocalServer(opts: {
       res.end('{"status":"ok"}');
       return;
     }
-    if (isApiPath(url.pathname)) {
+    if (isHandledPath(api, url.pathname)) {
       const out = await runApi(api, {
         method: req.method ?? 'GET',
         path: url.pathname,

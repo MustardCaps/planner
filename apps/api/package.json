@@ -7,6 +7,7 @@
   "types": "./src/index.ts",
   "dependencies": {
     "@planner/adapters": "*",
+    "@planner/mcp": "*",
     "@planner/permissions": "*",
     "@planner/scheduler": "*",
     "@planner/schema": "*",

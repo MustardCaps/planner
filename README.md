@@ -16,6 +16,7 @@ a resource view, a RAID log, weekly status reports, SSO sign-in and per-project 
 | `docs/deploying.md` | Deploying into an organization: discovery checklist, note to IT, which adapters to pick |
 | `docs/adapters.md` | Writing a storage, auth, directory or holiday adapter, and its contract tests |
 | `docs/upstream-sync.md` | How a company copy takes core updates |
+| `docs/mcp.md` | Connecting an AI tool to Planner through the MCP server: sign-in, tools, limits |
 | `docs/HOW_TO_BUILD.md` | Step by step: how to build this in VS Code with Claude Code or Copilot |
 | `CLAUDE.md` | Rules Claude Code reads automatically every session |
 | `.github/copilot-instructions.md` | The same rules for GitHub Copilot |

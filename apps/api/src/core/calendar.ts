@@ -55,14 +55,15 @@ export class CalendarService {
     };
   }
 
-  async addTimeOff(actor: Actor, raw: unknown): Promise<TimeOffView> {
+  /** Checks a new time-off entry (who may add it, and for whom) and builds it, without saving. */
+  async buildTimeOff(actor: Actor, raw: unknown) {
     const input = timeOffInput.parse(raw);
     const alias = input.alias ?? actor.alias;
     if (!canEditTimeOff(actor, alias))
       throw new HttpError(403, 'You can only add your own time off');
     if (alias !== actor.alias && !(await this.isPerson(alias)))
       throw new HttpError(400, `${alias} is not on the People page`);
-    const entry = {
+    return {
       id: randomUUID(),
       alias,
       type: input.type,
@@ -71,11 +72,15 @@ export class CalendarService {
       countsAsUnavailable: input.countsAsUnavailable,
       note: input.note,
     };
+  }
+
+  async addTimeOff(actor: Actor, raw: unknown): Promise<TimeOffView> {
+    const entry = await this.buildTimeOff(actor, raw);
     await this.modify((doc) => ({
       doc: { ...doc, timeOff: [...doc.timeOff, entry] },
       result: null,
     }));
-    await this.changed({ members: [alias] });
+    await this.changed({ members: [entry.alias] });
     return this.viewOf(actor, entry);
   }
 
