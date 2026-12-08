@@ -5,8 +5,11 @@ dependencies, and it works out every start and finish date from people's real av
 (working days, part-time capacity, PTO, holidays). Includes a Gantt chart, milestones, baselines,
 a resource view, a RAID log, weekly status reports, SSO sign-in and per-project sharing.
 
-> **Status:** being built one phase at a time (see `docs/BUILD_SPEC.md`). Phase 1 is in place:
-> the app skeleton, sign-in, storage, and a Projects page with creating and sharing projects.
+> **Status:** the planner itself is complete. It also has an MCP server, so AI tools can read and update
+> plans, and a kit for deploying into an organization. A built-in chatbot is planned but not built.
+>
+> **Not yet proven:** the cloud storage adapters have only been tested against stand-ins, the deployment
+> templates have never been deployed, and MCP sign-in has not been tried with a real identity provider.
 
 ## What's here
 
@@ -19,6 +22,7 @@ a resource view, a RAID log, weekly status reports, SSO sign-in and per-project 
 | `docs/mcp.md` | Connecting an AI tool to Planner through the MCP server: sign-in, tools, limits |
 | `docs/HOW_TO_BUILD.md` | Step by step: how to build this in VS Code with Claude Code or Copilot |
 | `CLAUDE.md` | Rules Claude Code reads automatically every session |
+| `AGENTS.md` | The same rules, for agents that read this name |
 | `.github/copilot-instructions.md` | The same rules for GitHub Copilot |
 | `.vscode/` | Recommended extensions and editor settings |
 | `planner.config.example.json` | Example configuration (copy to `planner.config.json`) |
@@ -42,7 +46,7 @@ projects with no emails, History or notes, use `npm run export -- --share --proj
 
 To set up a company, run `npm run new-deployment -- <company>` and follow `docs/deploying.md`.
 
-Start with `docs/HOW_TO_BUILD.md`.
+`docs/HOW_TO_BUILD.md` describes how the project was built with an AI coding assistant.
 
 ## License
 

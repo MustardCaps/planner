@@ -13,7 +13,7 @@ This repo is **Planner**, a self-scheduling team project planner. The full spec 
 
 ## Hard rules (from the spec)
 - **Clean-room build.** Write all code fresh from the spec. Don't look for, import or reproduce
-  code from the internal tool that inspired this, or from any private repository.
+  code from the tool that inspired this, or from any private repository.
 - **Nothing company-specific in the core**: no employer names, internal URLs, tenant IDs, real
   people's names or secrets — in code, tests, seed data, docs or commit messages. Company specifics
   only go under `deploy/<company>/`, and only in a company's copy of the repo.
