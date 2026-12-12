@@ -389,17 +389,17 @@ describe('propose_change', () => {
     expect(loop.text).toContain('loop');
   });
 
-  it('drops expired previews the next time one is made', async () => {
+  it('drops previews a day after they expire, the next time one is made', async () => {
     const clock = fixedClock(MONDAY);
     const early = await tool('blake', 'propose_change', {
       mutation: { tool: 'update_task', projectId, task: 'CP-1.01', notes: 'a' },
     });
     expect(await storage.get(keys.preview(early.data.previewId))).not.toBeNull();
-    // A fresh API on the same storage, 30 minutes later.
+    // A fresh API on the same storage, the next day.
     const later = createApi({
       config: parseConfig({ ...example, features: { mcp: true, chatbot: false } }),
       storage,
-      clock: { ...clock, now: () => '2026-12-07T12:30:00Z' },
+      clock: { ...clock, now: () => '2026-12-08T13:00:00Z' },
       auth: devStubAuth(async () => null, 'test'),
     });
     await later.handle({

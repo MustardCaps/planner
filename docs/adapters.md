@@ -11,6 +11,7 @@ in or plug-in) must pass that kind's **contract suite**.
 | `auth` | `AuthAdapter` | `dev-stub`, `oidc` | `contracts/auth.contract.ts` |
 | `directory` | `DirectoryProvider` | `manual`, `microsoft-graph` | `contracts/directory.contract.ts` |
 | `holidays` | `HolidayProvider` | `none`, `us-federal` | `contracts/holidays.contract.ts` |
+| `ai` | `AiAdapter` | `anthropic`, `openai`, `copilot` (options in `chatbot.md`) | `ai/ai.contract.ts` |
 | `host` | wraps the API core for a runtime | `local`, `container`, `aws-lambda`, `azure-functions` | `apps/api/src/host/host.contract.ts` |
 
 Hosts are entry points (a server, a Lambda handler, a function app), so they are not chosen by a
@@ -103,7 +104,8 @@ export default {
   "plugins": ["deploy/acme/plugins/platform-storage.mjs"] }
 ```
 
-The same shape works for `auth`, `directory` and `holidays` (directory factories receive `options`).
+The same shape works for `auth`, `directory`, `holidays` and `ai` (directory and ai factories receive
+`options`).
 Validate your options with Zod in the factory and read secrets with `requireEnv(name, usedFor)`, so a
 bad config fails at start-up and names what is missing. Load heavy SDKs lazily (see `lazyStorage` and
 `loadSdk`) so they only load when used.

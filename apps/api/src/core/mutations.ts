@@ -18,7 +18,7 @@ import {
   type PreviewDoc,
   type Project,
 } from '@planner/schema';
-import type { Storage } from '@planner/adapters';
+import { ConflictError, type Storage } from '@planner/adapters';
 import type { Clock } from '../clock.js';
 import { diff } from '../diff.js';
 import { HttpError } from '../errors.js';
@@ -91,9 +91,17 @@ export class MutationService {
 
   // ---------- writes ----------
 
-  async apply(actor: Actor, m: Mutation, via: Via): Promise<MutationOutcome> {
+  async apply(
+    actor: Actor,
+    m: Mutation,
+    via: Via,
+    expected?: PreviewDoc['target'],
+  ): Promise<MutationOutcome> {
     if (m.tool === 'add_time_off') return this.applyTimeOff(actor, m);
     const { project, etag } = await this.projects.loadVisible(actor, m.projectId);
+    // Someone saved between the check and now: the person has not seen this version.
+    if (expected?.kind === 'project' && expected.revision !== project.revision)
+      throw new ConflictError(keys.project(project.id));
     const before = await this.projects.computed.forProject(project);
     const saved =
       m.tool === 'set_baseline'
@@ -148,6 +156,32 @@ export class MutationService {
 
   /** Works out what a mutation would do and stores it for 15 minutes. Never writes to the plan. */
   async preview(actor: Actor, m: Mutation): Promise<PreviewDoc> {
+    const built = await this.build(actor, m);
+    const now = this.clock.now();
+    const doc = previewDoc.parse({
+      ...built,
+      id: randomUUID(),
+      user: actor.alias,
+      createdAt: now,
+      expiresAt: Temporal.Instant.from(now).add({ minutes: PREVIEW_MINUTES }).toString(),
+    });
+    await this.storage.put(keys.preview(doc.id), JSON.stringify(doc, null, 2), {
+      ifNoneMatch: '*',
+    });
+    await ignoreFailure(() => this.sweepExpired());
+    return doc;
+  }
+
+  /** What a mutation would do now, and what that answer depends on. Stores nothing. */
+  async build(
+    actor: Actor,
+    m: Mutation,
+  ): Promise<Pick<PreviewDoc, 'mutation' | 'target' | 'inputs' | 'outcome'>> {
+    // A drafted status is written once, here, so Apply saves the very text that was shown.
+    if (m.tool === 'draft_weekly_status' && !m.sections) {
+      const { project } = await this.projects.loadVisible(actor, m.projectId);
+      m = { ...m, sections: await this.draftedSections(project, m.weekOf) };
+    }
     const ctx = await this.projects.computed.context();
     let outcome: MutationOutcome;
     let projectRevisions: Record<string, number> = {};
@@ -196,9 +230,7 @@ export class MutationService {
       };
     }
 
-    const now = this.clock.now();
-    const doc = previewDoc.parse({
-      id: randomUUID(),
+    return {
       mutation: m,
       target: storedTarget,
       inputs: {
@@ -207,16 +239,8 @@ export class MutationService {
         peopleEtag: ctx.asOf.peopleEtag,
         projectRevisions,
       },
-      user: actor.alias,
       outcome,
-      createdAt: now,
-      expiresAt: Temporal.Instant.from(now).add({ minutes: PREVIEW_MINUTES }).toString(),
-    });
-    await this.storage.put(keys.preview(doc.id), JSON.stringify(doc, null, 2), {
-      ifNoneMatch: '*',
-    });
-    await ignoreFailure(() => this.sweepExpired());
-    return doc;
+    };
   }
 
   private async previewProject(
@@ -293,11 +317,13 @@ export class MutationService {
   }
 
   private async sweepExpired(): Promise<void> {
-    const now = this.clock.now();
+    // Kept for a day after expiring, so a late Apply can still offer a fresh preview.
+    const cutoff = Temporal.Instant.from(this.clock.now()).subtract({ hours: 24 });
     for (const key of await this.storage.list(keys.previewPrefix)) {
       const raw = await this.storage.get(key);
       const parsed = raw ? previewDoc.safeParse(JSON.parse(raw.data)) : null;
-      if (!parsed?.success || parsed.data.expiresAt < now) await this.storage.delete(key);
+      if (!parsed?.success || Temporal.Instant.compare(parsed.data.expiresAt, cutoff) < 0)
+        await this.storage.delete(key);
     }
   }
 }

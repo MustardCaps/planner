@@ -13,9 +13,13 @@
   "calendar": { "workWeek": [1, 2, 3, 4, 5], "timeZone": "America/Los_Angeles" },
   "admins": { "aliases": ["avery"], "group": null },
   "access": { "allowedGroups": [], "allowedEmails": [] },
-  "ai": { "adapter": null, "maxToolCalls": 10 },
+  "ai": {
+    "adapter": "anthropic",
+    "options": { "baseUrl": "http://localhost:8091" },
+    "maxToolCalls": 10
+  },
   "restore": { "drainSeconds": 0 },
   "deploy": { "target": null, "previewTarget": null },
-  "features": { "mcp": false, "chatbot": false },
+  "features": { "mcp": false, "chatbot": true },
   "plugins": []
 }

@@ -1,14 +1,16 @@
 import { ConflictError, type Storage } from '@planner/adapters';
 import type { Actor } from '@planner/permissions';
-import { mutation, peopleDoc } from '@planner/schema';
+import { chatInput, mutation, peopleDoc, type ChatEvent } from '@planner/schema';
 import { z, ZodError } from 'zod';
-import type { AuthAdapter, AuthUser } from '@planner/adapters';
+import type { AiAdapter, AuthAdapter, AuthUser } from '@planner/adapters';
 import { requireUser } from '../auth.js';
 import type { Clock } from '../clock.js';
 import { publicAuth, type Config } from '../config.js';
 import { HttpError } from '../errors.js';
 import { keys } from '../keys.js';
-import { resolveDirectory, resolveHolidays } from '../registry.js';
+import { resolveAi, resolveDirectory, resolveHolidays } from '../registry.js';
+import { applyPreview } from './applyPreview.js';
+import { createChat } from './chat.js';
 import { CalendarService, type Scope } from './calendar.js';
 import { createMcpHandler, type McpHandler } from '@planner/mcp';
 import { AdminService } from './admin.js';
@@ -33,6 +35,8 @@ export interface ApiResponse {
   status: number;
   body: unknown;
   headers: Record<string, string>;
+  /** Set instead of `body` for a reply that is written as it goes (the chatbot). */
+  stream?: (emit: (event: ChatEvent) => void, signal?: AbortSignal) => Promise<void>;
 }
 
 const json = (
@@ -49,9 +53,11 @@ export interface ApiDeps {
   storage: Storage;
   clock: Clock;
   auth: AuthAdapter;
+  /** Overrides the configured AI provider (tests). */
+  ai?: AiAdapter;
 }
 
-export function createApi({ config, storage, clock, auth }: ApiDeps) {
+export function createApi({ config, storage, clock, auth, ai = undefined }: ApiDeps) {
   const holidays = resolveHolidays(config);
   const projects = new ProjectService(storage, clock, {
     workWeek: config.calendar.workWeek,
@@ -151,6 +157,28 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
     return null;
   }
 
+  /** The chat panel's two routes. Only a browser request may apply: no tool can reach it. */
+  async function chatRoutes(
+    method: string,
+    path: string,
+    req: ApiRequest,
+    user: AuthUser,
+    actor: Actor,
+  ): Promise<ApiResponse | null> {
+    if (!chat || method !== 'POST') return null;
+    if (path === '/chat') {
+      const input = chatInput.parse(req.body);
+      return {
+        ...json(200, null),
+        stream: (emit, signal) => chat(user, input, emit, signal),
+      };
+    }
+    const apply = path.match(/^\/previews\/([^/]+)\/apply$/);
+    if (apply && !req.via)
+      return json(200, await applyPreview({ storage, clock, mutations }, actor, apply[1]!));
+    return null;
+  }
+
   async function route(req: ApiRequest): Promise<ApiResponse> {
     const method = req.method.toUpperCase();
     const path = req.path.split('?')[0]!.replace(/\/+$/, '') || '/';
@@ -179,6 +207,9 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
     assertAllowedIn(user, actor);
 
     if (method === 'GET' && path === '/me') return json(200, { ...user, isAdmin: actor.isAdmin });
+
+    const chatted = await chatRoutes(method, path, req, user, actor);
+    if (chatted) return chatted;
 
     const routed = await teamRoutes(method, path, req, actor);
     if (routed) return routed;
@@ -283,6 +314,16 @@ export function createApi({ config, storage, clock, auth }: ApiDeps) {
   }
 
   const authenticate = (headers: Record<string, string | undefined>) => auth.getUser(headers);
+
+  const provider = config.features.chatbot ? (ai ?? resolveAi(config)) : null;
+  const chat = provider
+    ? createChat({
+        ai: provider,
+        backend: { handle, authenticate },
+        maxToolCalls: config.ai.maxToolCalls,
+        today: () => clock.today(),
+      })
+    : null;
 
   // The MCP server calls the routes above in-process, so it gets the same permission checks.
   const mcp: McpHandler | null = config.features.mcp

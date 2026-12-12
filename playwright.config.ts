@@ -12,15 +12,23 @@ export default defineConfig({
   projects: [
     {
       name: 'dev-sign-in',
-      testMatch: /(projects|calendar|workplan|baselines|resources|admin)\.spec\.ts/,
+      testMatch: /(projects|calendar|workplan|baselines|resources|admin|chat)\.spec\.ts/,
       use: { baseURL: `http://localhost:${DEV.port}` },
     },
     { name: 'sso', testMatch: /sso\.spec\.ts/, use: { baseURL: `http://localhost:${SSO.port}` } },
   ],
   webServer: [
     {
+      // Stands in for Claude's API, so the chatbot runs without a key.
+      command: 'npx tsx tests/e2e/fake-claude.ts',
+      url: 'http://localhost:8091',
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    {
       // A fresh data folder every run, seeded with the invented demo people.
       command: `rm -rf .e2e-data && PLANNER_CONFIG=${DEV.config} npx tsx scripts/seed.ts && PLANNER_CONFIG=${DEV.config} node apps/api/dist/main.js`,
+      env: { ANTHROPIC_API_KEY: 'not-a-real-key' },
       url: `http://localhost:${DEV.port}/api/config/public`,
       reuseExistingServer: false,
       timeout: 30_000,

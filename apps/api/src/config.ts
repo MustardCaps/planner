@@ -25,6 +25,8 @@ export const configSchema = z.object({
   access: z.object({ allowedGroups: z.array(z.string()), allowedEmails: z.array(z.string()) }),
   ai: z.object({
     adapter: z.string().nullable(),
+    /** The provider's settings, such as the model. */
+    options: z.record(z.string(), z.unknown()).default({}),
     maxToolCalls: z.number().int().positive().default(10),
   }),
   restore: z

@@ -1,7 +1,6 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { mutation, type MutationOutcome, type Project, type ProjectCard } from '@planner/schema';
+import { mutation, type MutationOutcome, type ProjectCard } from '@planner/schema';
 import { z } from 'zod';
-import { caller, ToolError, type McpBackend, type McpUser } from './backend.js';
+import { ToolError, type Call } from './backend.js';
 import {
   cardView,
   changesSince,
@@ -15,29 +14,16 @@ import {
   type Loaded,
 } from './views.js';
 
-const text = (value: unknown) => ({
-  content: [
-    {
-      type: 'text' as const,
-      text: typeof value === 'string' ? value : JSON.stringify(value, null, 2),
-    },
-  ],
-});
-const failure = (message: string) => ({
-  isError: true as const,
-  content: [{ type: 'text' as const, text: message }],
-});
+export type ToolKind = 'read' | 'write' | 'propose';
 
-/** Every tool answers with its result, or an `isError` result carrying the API's own message. */
-function guarded<A>(run: (args: A) => Promise<unknown>) {
-  return async (args: A) => {
-    try {
-      return text(await run(args));
-    } catch (e) {
-      if (e instanceof ToolError) return failure(e.message);
-      throw e;
-    }
-  };
+/** One tool, independent of who offers it: the MCP server offers all, the chatbot never `write`. */
+export interface ToolDefinition {
+  name: string;
+  kind: ToolKind;
+  description: string;
+  input: Record<string, z.ZodType>;
+  annotations: Record<string, boolean>;
+  run(args: Record<string, unknown>): Promise<unknown>;
 }
 
 const projectId = z.string().min(1).describe('The project id, from list_projects');
@@ -64,23 +50,45 @@ const written = (o: MutationOutcome) => ({
   warnings: o.warnings,
 });
 
-/** Registers every tool. Each runs as `user`, through the API core, so its permissions apply. */
-export function registerTools(server: McpServer, backend: McpBackend, user: McpUser): void {
-  const call = caller(backend, user);
+/** Every tool. Each runs through `call`, as one signed-in user, so their permissions apply. */
+export function toolDefinitions(call: Call): ToolDefinition[] {
+  const tools: ToolDefinition[] = [];
+  const define = <S extends Record<string, z.ZodType>>(
+    name: string,
+    {
+      description,
+      inputSchema,
+      annotations,
+      kind = annotations.readOnlyHint ? 'read' : 'write',
+    }: {
+      description: string;
+      inputSchema?: S;
+      annotations: Record<string, boolean>;
+      kind?: ToolKind;
+    },
+    run: (args: z.output<z.ZodObject<S>>) => Promise<unknown>,
+  ) =>
+    tools.push({
+      name,
+      kind,
+      description,
+      input: inputSchema ?? {},
+      annotations,
+      run: run as ToolDefinition['run'],
+    });
   const load = (id: string) => call<Loaded>('GET', `/projects/${encodeURIComponent(id)}`);
 
   // ---------- read ----------
-  server.registerTool(
+  define(
     'list_projects',
     {
       description: 'The projects you can see, with health, percent complete and launch forecast.',
       annotations: READ,
     },
-    guarded(async () =>
+    async () =>
       (await call<{ projects: ProjectCard[] }>('GET', '/projects')).projects.map(cardView),
-    ),
   );
-  server.registerTool(
+  define(
     'get_project_summary',
     {
       description:
@@ -88,9 +96,9 @@ export function registerTools(server: McpServer, backend: McpBackend, user: McpU
       inputSchema: { projectId },
       annotations: READ,
     },
-    guarded(async ({ projectId: id }) => summaryView(await load(id))),
+    async ({ projectId: id }) => summaryView(await load(id)),
   );
-  server.registerTool(
+  define(
     'get_work_plan',
     {
       description:
@@ -105,40 +113,40 @@ export function registerTools(server: McpServer, backend: McpBackend, user: McpU
       },
       annotations: READ,
     },
-    guarded(async ({ projectId: id, ...filters }) => workPlan(await load(id), filters)),
+    async ({ projectId: id, ...filters }) => workPlan(await load(id), filters),
   );
-  server.registerTool(
+  define(
     'get_task',
     {
       description: 'One task in full, including why the scheduler chose its dates.',
       inputSchema: { projectId, task: z.string().describe('The task code (CP-1.01) or id') },
       annotations: READ,
     },
-    guarded(async ({ projectId: id, task }) => {
+    async ({ projectId: id, task }) => {
       const found = taskDetail(await load(id), task);
       if (!found) throw new ToolError(`No task "${task}" in this project`);
       return found;
-    }),
+    },
   );
-  server.registerTool(
+  define(
     'get_milestones',
     {
       description: 'Milestones with target, baseline, forecast, variance and confidence.',
       inputSchema: { projectId },
       annotations: READ,
     },
-    guarded(async ({ projectId: id }) => milestonesView(await load(id))),
+    async ({ projectId: id }) => milestonesView(await load(id)),
   );
-  server.registerTool(
+  define(
     'get_resources',
     {
       description: "Each member's capacity, open work, remaining effort and scheduler warnings.",
       inputSchema: { projectId },
       annotations: READ,
     },
-    guarded(async ({ projectId: id }) => resourcesView(await load(id))),
+    async ({ projectId: id }) => resourcesView(await load(id)),
   );
-  server.registerTool(
+  define(
     'get_raid',
     {
       description:
@@ -150,9 +158,9 @@ export function registerTools(server: McpServer, backend: McpBackend, user: McpU
       },
       annotations: READ,
     },
-    guarded(async ({ projectId: id, ...filters }) => raidView((await load(id)).project, filters)),
+    async ({ projectId: id, ...filters }) => raidView((await load(id)).project, filters),
   );
-  server.registerTool(
+  define(
     'get_weekly_status',
     {
       description: 'Weekly status entries, newest first (the latest four unless you give a week).',
@@ -162,9 +170,9 @@ export function registerTools(server: McpServer, backend: McpBackend, user: McpU
       },
       annotations: READ,
     },
-    guarded(async ({ projectId: id, weekOf }) => weeklyView((await load(id)).project, weekOf)),
+    async ({ projectId: id, weekOf }) => weeklyView((await load(id)).project, weekOf),
   );
-  server.registerTool(
+  define(
     'whats_changed',
     {
       description:
@@ -175,7 +183,7 @@ export function registerTools(server: McpServer, backend: McpBackend, user: McpU
       },
       annotations: READ,
     },
-    guarded(async ({ since, projectId: only }) => {
+    async ({ since, projectId: only }) => {
       const cards = (await call<{ projects: ProjectCard[] }>('GET', '/projects')).projects;
       const lines = await Promise.all(
         cards
@@ -197,7 +205,7 @@ export function registerTools(server: McpServer, backend: McpBackend, user: McpU
         .flat()
         .sort((a, b) => b.at.localeCompare(a.at) || b.revision - a.revision)
         .slice(0, 100);
-    }),
+    },
   );
 
   // ---------- write ----------
@@ -235,13 +243,13 @@ export function registerTools(server: McpServer, backend: McpBackend, user: McpU
     ],
   ];
   for (const [name, description] of writers)
-    server.registerTool(
+    define(
       name,
       { description, inputSchema: writeShape(name), annotations: WRITE },
-      guarded((args: Record<string, unknown>) => write(name, args)),
+      (args: Record<string, unknown>) => write(name, args),
     );
 
-  server.registerTool(
+  define(
     'set_baseline',
     {
       description:
@@ -259,7 +267,7 @@ export function registerTools(server: McpServer, backend: McpBackend, user: McpU
       },
       annotations: { ...WRITE, destructiveHint: true },
     },
-    guarded(async ({ confirm, ...args }) => {
+    async ({ confirm, ...args }) => {
       if (confirm !== true) {
         const { project, computed } = await load(args.projectId);
         const active = project.baselines.find((b) => b.active);
@@ -275,11 +283,11 @@ export function registerTools(server: McpServer, backend: McpBackend, user: McpU
         );
       }
       return write('set_baseline', args);
-    }),
+    },
   );
 
   // ---------- propose ----------
-  server.registerTool(
+  define(
     'propose_change',
     {
       description:
@@ -287,16 +295,17 @@ export function registerTools(server: McpServer, backend: McpBackend, user: McpU
         'Returns a preview id (valid 15 minutes), the field changes and any dates that would move. Nothing is written.',
       inputSchema: { mutation },
       annotations: { readOnlyHint: true, openWorldHint: false },
+      kind: 'propose',
     },
-    guarded(async (args: { mutation: z.input<typeof mutation> }) => {
+    async (args: { mutation: z.input<typeof mutation> }) => {
       const r = await call<{ id: string; expiresAt: string; outcome: MutationOutcome }>(
         'POST',
         '/previews',
         args,
       );
       return { previewId: r.id, expiresAt: r.expiresAt, ...written(r.outcome) };
-    }),
+    },
   );
-}
 
-export type { Project };
+  return tools;
+}
