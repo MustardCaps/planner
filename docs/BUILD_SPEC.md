@@ -1148,6 +1148,19 @@ A chat panel in the app, enabled by `features.chatbot`, for people who'd rather 
   new preview for approval. The same happens after a PTO change that moves the previewed dates.
   A PTO change that doesn't move them lets Apply go through. For a time-off preview, an edit
   to one of the affected projects that moves the previewed dates also forces a fresh preview. A unit test confirms the chatbot's tool list contains no write tools.
+- Phase 10 decisions:
+  - Built so far: the chatbot with the **Claude** and **OpenAI** adapters (OpenAI covers Azure through
+    `options.azure`; key-only sign-in) and **GitHub Copilot** (experimental).
+  - An adapter normally implements `chat()` (one model turn; the API runs the loop). Copilot's SDK runs
+    its own loop, so its adapter implements `run()` instead: the API hands it a tool runner that applies
+    the same limit and checks. It starts the SDK in `empty` mode with only Planner's tools, refuses every
+    other permission request, and uses a new session per message.
+  - `ai.options.model` picks the model (default `claude-opus-5-5`); the key comes from the
+    environment variable named by `ai.options.apiKeyEnv` (default `ANTHROPIC_API_KEY`).
+  - `/chat` answers with one JSON event per line. The `local` and `container` hosts send them as
+    they happen; `azure-functions` and `aws-lambda` send the whole reply at the end.
+  - Expired previews are kept for a day, so a late Apply can still return a fresh one.
+  - `POST /previews/:id/apply` accepts only HTTP requests, never an in-process tool call.
 
 ## Quality bar
 

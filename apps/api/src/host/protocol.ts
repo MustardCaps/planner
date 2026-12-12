@@ -14,6 +14,8 @@ export interface HostResponse {
   status: number;
   headers: Record<string, string>;
   body: string | undefined;
+  /** Set instead of `body` when the host asked for live replies and this one has them. */
+  stream?: (write: (chunk: string) => void, signal?: AbortSignal) => Promise<void>;
 }
 
 export const API_PREFIX = '/api';
@@ -50,7 +52,11 @@ export function lowerCaseHeaders(
  * The one place that turns a host's request into an API call: checks the path is under `/api`,
  * parses the JSON body, signs the caller in, and shapes the answer. Hosts only translate formats.
  */
-export async function runApi(api: Api, req: HostRequest): Promise<HostResponse> {
+export async function runApi(
+  api: Api,
+  req: HostRequest,
+  { live = false }: { live?: boolean } = {},
+): Promise<HostResponse> {
   if (api.mcp && isMcpPath(req.path)) return api.mcp({ ...req, method: req.method.toUpperCase() });
   if (!isApiPath(req.path)) return notFound();
   let body: unknown;
@@ -69,5 +75,24 @@ export async function runApi(api: Api, req: HostRequest): Promise<HostResponse> 
     body,
     headers: req.headers,
   });
-  return reply(out.status, out.body, out.headers);
+  if (!out.stream) return reply(out.status, out.body, out.headers);
+
+  const events = out.stream;
+  const response: HostResponse = {
+    status: out.status,
+    headers: {
+      'content-type': 'application/x-ndjson',
+      'cache-control': 'no-store',
+      'x-accel-buffering': 'no',
+      ...out.headers,
+    },
+    body: undefined,
+  };
+  const stream: NonNullable<HostResponse['stream']> = (write, signal) =>
+    events((event) => write(`${JSON.stringify(event)}\n`), signal);
+  if (live) return { ...response, stream };
+  // Hosts that answer in one piece (the function hosts) get the whole reply at the end.
+  let whole = '';
+  await stream((chunk) => (whole += chunk));
+  return { ...response, body: whole };
 }

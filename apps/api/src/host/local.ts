@@ -42,14 +42,23 @@ export function startLocalServer(opts: {
       return;
     }
     if (isHandledPath(api, url.pathname)) {
-      const out = await runApi(api, {
+      const request = {
         method: req.method ?? 'GET',
         path: url.pathname,
         headers: lowerCaseHeaders(Object.entries(req.headers)),
         body: await readBody(req),
-      });
+      };
+      const out = await runApi(api, request, { live: true });
       res.writeHead(out.status, out.headers);
-      res.end(out.body);
+      if (!out.stream) {
+        res.end(out.body);
+        return;
+      }
+      // Stop asking the AI service if the person closes the panel or the tab.
+      const gone = new AbortController();
+      res.on('close', () => gone.abort());
+      await out.stream((chunk) => res.write(chunk), gone.signal);
+      res.end();
       return;
     }
     if (staticDir) {

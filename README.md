@@ -6,7 +6,7 @@ dependencies, and it works out every start and finish date from people's real av
 a resource view, a RAID log, weekly status reports, SSO sign-in and per-project sharing.
 
 > **Status:** the planner itself is complete. It also has an MCP server, so AI tools can read and update
-> plans, and a kit for deploying into an organization. A built-in chatbot is planned but not built.
+> plans, a built-in chatbot (Claude, OpenAI and GitHub Copilot) and a kit for deploying into an organization.
 >
 > **Not yet proven:** the cloud storage adapters have only been tested against stand-ins, the deployment
 > templates have never been deployed, and MCP sign-in has not been tried with a real identity provider.
@@ -19,6 +19,7 @@ a resource view, a RAID log, weekly status reports, SSO sign-in and per-project 
 | `docs/deploying.md` | Deploying into an organization: discovery checklist, note to IT, which adapters to pick |
 | `docs/adapters.md` | Writing a storage, auth, directory or holiday adapter, and its contract tests |
 | `docs/upstream-sync.md` | How a company copy takes core updates |
+| `docs/chatbot.md` | Switching on the built-in chatbot: key, model, cost and what it can do |
 | `docs/mcp.md` | Connecting an AI tool to Planner through the MCP server: sign-in, tools, limits |
 | `docs/HOW_TO_BUILD.md` | Step by step: how to build this in VS Code with Claude Code or Copilot |
 | `CLAUDE.md` | Rules Claude Code reads automatically every session |

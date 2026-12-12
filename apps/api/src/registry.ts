@@ -1,4 +1,7 @@
 import {
+  anthropicAi,
+  copilotAi,
+  openaiAi,
   azureBlobStorage,
   devStubAuth,
   FsStorage,
@@ -13,6 +16,7 @@ import {
   usFederalHolidays,
   type DirectoryProvider,
   type HolidayProvider,
+  type AiAdapter,
   type AuthAdapter,
   type Storage,
 } from '@planner/adapters';
@@ -29,14 +33,22 @@ type StorageFactory = (options: Options) => Storage;
 type AuthFactory = (options: Options, storage: Storage) => AuthAdapter;
 type HolidayFactory = () => HolidayProvider;
 type DirectoryFactory = (options: Options) => DirectoryProvider;
+type AiFactory = (options: Options) => AiAdapter;
 
 /** A company plug-in module (under deploy/<company>/plugins/) default-exports one of these. */
 export interface Plugin {
+  ai?: Record<string, AiFactory>;
   storage?: Record<string, StorageFactory>;
   auth?: Record<string, AuthFactory>;
   holidays?: Record<string, HolidayFactory>;
   directory?: Record<string, DirectoryFactory>;
 }
+
+const ais: Record<string, AiFactory> = {
+  anthropic: anthropicAi,
+  openai: openaiAi,
+  copilot: copilotAi,
+};
 
 const storages: Record<string, StorageFactory> = {
   fs: (o) => new FsStorage(String(o.dir ?? './data')),
@@ -75,6 +87,7 @@ export async function loadPlugins(config: Config): Promise<void> {
     const mod = (await import(pathToFileURL(path.resolve(file)).href)) as { default?: Plugin };
     if (!mod.default)
       throw new RegistryError(`Plug-in ${file} must default-export its extension points`);
+    Object.assign(ais, mod.default.ai);
     Object.assign(storages, mod.default.storage);
     Object.assign(auths, mod.default.auth);
     Object.assign(holidayProviders, mod.default.holidays);
@@ -99,3 +112,10 @@ export const resolveHolidays = (config: Config): HolidayProvider =>
   pick('holidays', holidayProviders, config.holidays.adapter)();
 export const resolveDirectory = (config: Config): DirectoryProvider =>
   pick('directory', directories, config.directory.adapter)(config.directory.options as Options);
+/** Null when the chatbot is off. Switching it on without a provider is a start-up error. */
+export function resolveAi(config: Config): AiAdapter | null {
+  if (!config.features.chatbot) return null;
+  if (!config.ai.adapter)
+    throw new RegistryError('features.chatbot is on, so ai.adapter must be set (e.g. "anthropic")');
+  return pick('ai', ais, config.ai.adapter)(config.ai.options);
+}

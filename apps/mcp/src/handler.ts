@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { McpBackend } from './backend.js';
-import { registerTools } from './tools.js';
+import { registerTools } from './register.js';
 
 /** The same shape the API hosts use, so every host can pass its requests straight through. */
 export interface McpRequest {

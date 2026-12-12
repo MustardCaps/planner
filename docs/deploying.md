@@ -118,7 +118,8 @@ Take this to the company's IT or platform team. Record each answer in `deploy/<c
 | `azure-functions` | `dist/azure.js`, export `createHandler()` | `api/src/index.mjs` in the template |
 
 `PLANNER_CONFIG` names the config file. Cloud SDKs are not bundled: install the ones the config
-uses (`@azure/storage-blob`, `@azure/identity`, `@aws-sdk/client-s3`, `pg`). The Dockerfile takes
+uses (`@azure/storage-blob`, `@azure/identity`, `@aws-sdk/client-s3`, `pg`, `@anthropic-ai/sdk`, `openai` or `@microsoft/copilot-sdk` for
+the chatbot). The Dockerfile takes
 them as `--build-arg PLANNER_SDKS="..."`; the AWS Lambda runtime already includes the AWS SDK.
 
 ## Safety notes

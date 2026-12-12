@@ -18,17 +18,17 @@ export interface McpBackend {
     user: McpUser | null;
     body?: unknown;
     headers: Record<string, string | undefined>;
-    via?: 'mcp';
+    via?: 'mcp' | 'chatbot';
   }): Promise<{ status: number; body: unknown; headers: Record<string, string> }>;
 }
 
 /** A failed API call, worded for the person (or model) reading the tool result. */
 export class ToolError extends Error {}
 
-/** Calls an API route as `user`, tagged `via: mcp`. Throws ToolError with the API's own message. */
-export function caller(backend: McpBackend, user: McpUser) {
+/** Calls an API route as `user`, tagged with how (`via`). Throws ToolError with the API's own message. */
+export function caller(backend: McpBackend, user: McpUser, via: 'mcp' | 'chatbot' = 'mcp') {
   return async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const res = await backend.handle({ method, path, user, body, headers: {}, via: 'mcp' });
+    const res = await backend.handle({ method, path, user, body, headers: {}, via });
     if (res.status >= 400) {
       const e = (res.body ?? {}) as { error?: string; details?: unknown };
       const detail = Array.isArray(e.details)

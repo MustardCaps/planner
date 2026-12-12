@@ -5,6 +5,13 @@ copies upgrade by merging a tag.
 
 ## Unreleased
 
+- Phase 10 (first provider): chatbot (`features.chatbot`). A chat panel that answers from the plan and proposes
+  changes with Apply / Cancel; `POST /chat` and `POST /previews/:id/apply`; the `ai` extension point with the
+  `anthropic` adapter (`ai.options`: `model`, `apiKeyEnv`, `baseUrl`, `maxTokens`). Replies stream on the `local`
+  and `container` hosts. Expired previews are now kept for a day. See `docs/chatbot.md`.
+- Chatbot: `copilot` adapter (experimental). Copilot's runtime runs the tool loop, so adapters may now
+  implement `run()` instead of `chat()`; every tool call still goes through Planner's limit and checks.
+- Chatbot: `openai` adapter, including Azure OpenAI (`azure.endpoint`, model = deployment name).
 - Phase 9: MCP server (`features.mcp`). A remote Streamable HTTP server at `POST /mcp`, mounted by every host,
   signing people in with the configured provider and running every tool as them through the API core: read
   tools (`list_projects`, `get_project_summary`, `get_work_plan`, `get_task`, `get_milestones`, `get_resources`,

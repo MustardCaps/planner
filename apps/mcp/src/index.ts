@@ -1,3 +1,4 @@
+export { toolDefinitions, type ToolDefinition, type ToolKind } from './tools.js';
 export { caller, ToolError, type McpBackend, type McpUser } from './backend.js';
 export {
   createMcpHandler,

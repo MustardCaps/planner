@@ -10,7 +10,15 @@ export default defineConfig({
   clean: true,
   noExternal: [/^@planner\//],
   // Cloud SDKs stay out of the bundle: a deployment installs only the ones its config uses.
-  external: ['@azure/storage-blob', '@azure/identity', '@aws-sdk/client-s3', 'pg'],
+  external: [
+    '@azure/storage-blob',
+    '@azure/identity',
+    '@aws-sdk/client-s3',
+    'pg',
+    '@anthropic-ai/sdk',
+    'openai',
+    '@microsoft/copilot-sdk',
+  ],
   banner: {
     js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
   },

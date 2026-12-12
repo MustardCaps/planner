@@ -145,5 +145,7 @@ export const previewDoc = z.object({
   outcome: mutationOutcome,
   createdAt: instantString,
   expiresAt: instantString,
+  /** Set when Apply takes the preview, so it can only be applied once. */
+  appliedAt: instantString.optional(),
 });
 export type PreviewDoc = z.infer<typeof previewDoc>;
