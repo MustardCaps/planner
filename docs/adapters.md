@@ -7,7 +7,7 @@ in or plug-in) must pass that kind's **contract suite**.
 
 | Kind | Interface (in `packages/adapters/src/<kind>/types.ts`) | Built in | Contract suite |
 |---|---|---|---|
-| `storage` | `Storage` | `fs`, `memory`, `azure-blob`, `s3`, `sharepoint`, `postgres` | `contracts/storage.contract.ts` |
+| `storage` | `Storage` | `fs`, `memory`, `azure-blob`, `s3`, `sharepoint`, `artifactory` | `contracts/storage.contract.ts` |
 | `auth` | `AuthAdapter` | `dev-stub`, `oidc` | `contracts/auth.contract.ts` |
 | `directory` | `DirectoryProvider` | `manual`, `microsoft-graph` | `contracts/directory.contract.ts` |
 | `holidays` | `HolidayProvider` | `none`, `us-federal` | `contracts/holidays.contract.ts` |
@@ -28,11 +28,11 @@ All settings go under `options` in the config. **Secrets are never values**: an 
 | `azure-blob` | `container`; one of `connectionStringEnv` or `accountUrl` (uses the host's managed identity) |
 | `s3` | `bucket`, `prefix`, `region`, `endpoint`, `forcePathStyle`, `accessKeyIdEnv` + `secretAccessKeyEnv` (leave out to use the role / default credentials) |
 | `sharepoint` | `siteId`, `driveId`, `folder`, `tenantId`, `clientId`, `clientSecretEnv` |
-| `postgres` | `connectionStringEnv`, `table`, `ssl`, `updatedBy`, `createTable` |
+| `artifactory` | `url` (including `/artifactory`), `repo` (a generic repository), `folder`, `tokenEnv`, `usernameEnv` (set it to use user name + password/API key instead of an access token) |
 | `oidc` | `issuer`, `audience`, `clientId`, `jwksUri`, `scope`, and claim names (`aliasClaim`, `nameClaim`, `emailClaim`, `groupsClaim`) |
 | `microsoft-graph` | `tenantId`, `clientId`, `clientSecretEnv`, `aliasFrom` |
 
-Cloud SDKs (`@azure/storage-blob`, `@azure/identity`, `@aws-sdk/client-s3`, `pg`) are optional peer
+Cloud SDKs (`@azure/storage-blob`, `@azure/identity`, `@aws-sdk/client-s3`) are optional peer
 dependencies loaded on first use, so an install only needs the ones its config names.
 
 ## Writing a storage adapter
@@ -58,34 +58,19 @@ What the rest of the app relies on (the contract suite proves all of it):
 - `append` adds exactly one whole line and concurrent appends never interleave.
 - No guarantee spans two keys.
 
-### Option A: a store with conditional writes (object stores, file libraries)
+### A store with conditional writes (object stores, file libraries)
+
+Planner keeps its data as files in a file or object store, **never in a database**. A new
+storage adapter (for a company's own file service) must be a store of files or objects too.
+
+A store that cannot refuse a stale write (no `If-Match`) can still be used if only one server
+writes to it: check the condition and write while holding a lock, as `artifactory` does.
 
 Implement the four-function `BlobBackend` (`read`, `write`, `list`, `remove`) and wrap it in
 `BlobStorage`, which supplies `append` (read, then write back with `ifMatch`, retrying) and `move`.
 `azure-blob`, `s3` and `sharepoint` are each about 60 lines this way. Map the service's
 "precondition failed", "already exists" and "not found with `ifMatch`" answers to `ConflictError`,
 and strip any quotes the service puts around etags (`unquote` / `quote` in `env.ts`).
-
-### Option B: a SQL database (a company's own data platform)
-
-Use the same table shape as the `postgres` adapter:
-
-```sql
-CREATE TABLE planner_docs (
-  key        text PRIMARY KEY,
-  data       text NOT NULL,       -- exact bytes, so etags and JSON Lines history round-trip
-  etag       text NOT NULL,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by text NOT NULL
-);
-```
-
-and make every write **one statement**: a `put` with `ifMatch` is
-`UPDATE ... SET data=$2, etag=<new> WHERE key=$1 AND etag=$3 RETURNING etag` (no row returned means
-`ConflictError`); `ifNoneMatch` is `INSERT ... ON CONFLICT DO NOTHING RETURNING etag`; `append` is an
-upsert that concatenates in SQL. `PostgresStorage` is the reference: its `statements()` function lists
-every statement, so you can port them. (The spec's first sketch used a `JSONB` column; `text` is used
-because JSON Lines history and the contract's arbitrary strings are not JSON.)
 
 ### Registering it
 
@@ -122,7 +107,7 @@ storageContract('our-platform', () => new OurPlatformStorage(testOptions));
 ```
 
 `storageContract` creates a fresh adapter for every test, so point it at an empty namespace (a
-temporary table, a unique prefix). The suite includes the ten-writer races above, so a store that
+unique prefix or folder). The suite includes the ten-writer races above, so a store that
 cannot do an atomic conditional write will fail it, which is the point.
 
 The built-in cloud adapters run the suite two ways:
@@ -130,7 +115,7 @@ The built-in cloud adapters run the suite two ways:
 1. Against an **in-process fake** of the service (`packages/adapters/src/fakes/`) on every
    `npm test`. The fakes copy the service's conditional-write rules; they prove the adapter's own
    logic (headers, error mapping, paging) but not the service itself.
-2. Against a real **emulator** (Azurite, MinIO, Postgres) when its variables are set, skipped
+2. Against a real **emulator** (Azurite, MinIO) when its variables are set, skipped
    otherwise. Start them with `docker compose -f dev/emulators.yml up -d`; the variables are listed at
    the top of that file; run `npx vitest run packages/adapters/src/storage/emulators.test.ts`. Run
    these whenever an adapter changes.

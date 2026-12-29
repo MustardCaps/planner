@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import * as s3sdk from '@aws-sdk/client-s3';
 import { BlobServiceClient } from '@azure/storage-blob';
-import pg from 'pg';
-import { afterAll, describe } from 'vitest';
+import { describe } from 'vitest';
 import { storageContract } from '../../contracts/storage.contract.js';
+import { artifactoryStorage } from './artifactory.js';
 import { azureBlobBackend } from './azureBlob.js';
 import { BlobStorage } from './blob.js';
-import { PostgresStorage } from './postgres.js';
 import { s3Backend } from './s3.js';
 
 // The same contract, against the real services' emulators. Skipped unless the variables are set
@@ -40,16 +39,17 @@ describe.skipIf(!env.PLANNER_TEST_S3_ENDPOINT)('s3 on MinIO', () => {
   );
 });
 
-describe.skipIf(!env.PLANNER_TEST_POSTGRES_URL)('postgres', () => {
-  const pool = new pg.Pool({ connectionString: env.PLANNER_TEST_POSTGRES_URL });
-  const tables: string[] = [];
-  afterAll(async () => {
-    for (const t of tables) await pool.query(`DROP TABLE IF EXISTS ${t}`);
-    await pool.end();
-  });
-  storageContract('postgres', () => {
-    const table = `planner_t_${id()}`;
-    tables.push(table);
-    return new PostgresStorage(pool, { table, updatedBy: 'test', createTable: true });
-  });
+// Artifactory has no emulator: point this at a real generic repository you may write to. Each run
+// uses a new folder (planner-test-<random>) and leaves it there; delete it afterwards.
+describe.skipIf(!env.PLANNER_TEST_ARTIFACTORY_URL)('artifactory (real instance)', () => {
+  const run = `planner-test-${id()}`;
+  let n = 0;
+  storageContract('artifactory (real instance)', () =>
+    artifactoryStorage({
+      url: env.PLANNER_TEST_ARTIFACTORY_URL,
+      repo: env.PLANNER_TEST_ARTIFACTORY_REPO,
+      folder: `${run}/${(n += 1)}`,
+      tokenEnv: 'PLANNER_TEST_ARTIFACTORY_TOKEN',
+    }),
+  );
 });

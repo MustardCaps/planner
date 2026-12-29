@@ -5,6 +5,10 @@ copies upgrade by merging a tag.
 
 ## Unreleased
 
+- Removed the `postgres` storage adapter. Data is always kept as files in a file or object store, never in a
+  database. The `container` template now uses `s3` (its compose example runs MinIO).
+- Storage adapter `artifactory` (a generic repository, access token or user name + password). Artifactory has no
+  conditional writes, so saves are checked and written under a lock in the server: run one server only.
 - Phase 10 (first provider): chatbot (`features.chatbot`). A chat panel that answers from the plan and proposes
   changes with Apply / Cancel; `POST /chat` and `POST /previews/:id/apply`; the `ai` extension point with the
   `anthropic` adapter (`ai.options`: `model`, `apiKeyEnv`, `baseUrl`, `maxTokens`). Replies stream on the `local`

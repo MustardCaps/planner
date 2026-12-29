@@ -18,7 +18,7 @@ decisions, `ci/` (pipeline and nightly backup), `infra/` (example infrastructure
   server, with `/healthz`), `aws-lambda` or `azure-functions`. The browser calls `/api` on its own
   origin, so put the web app and `/api` behind the same address (a CDN or gateway routing rule).
 - **Storage**: one adapter holds a few small JSON documents per project (`fs`, `azure-blob`, `s3`,
-  `sharepoint`, `postgres`, or a company plug-in). There is no database server to run.
+  `sharepoint`, `artifactory`, or a company plug-in). Data is kept as files, never in a database.
 - **Sign-in**: the `oidc` adapter validates tokens from any OIDC identity provider.
 - **Data stays on your infrastructure.** Planner makes no calls to anything you did not configure,
   and has no telemetry.
@@ -56,7 +56,7 @@ Take this to the company's IT or platform team. Record each answer in `deploy/<c
 >
 > **What we need from you.**
 > - Hosting: [CONTAINER SERVICE / FUNCTION APP / STATIC SITE] in [REGION].
-> - Storage: one [BLOB CONTAINER / S3 BUCKET / SHAREPOINT LIBRARY / POSTGRES DATABASE], reachable
+> - Storage: one [BLOB CONTAINER / S3 BUCKET / SHAREPOINT LIBRARY / ARTIFACTORY GENERIC REPOSITORY], reachable
 >   only by the app's identity. Expected size: under [100] MB.
 > - Sign-in: an app registration in [IDENTITY PROVIDER] for a single-page app (authorization code
 >   with PKCE, no client secret) and an API audience. Scopes: `openid profile email`. We read the
@@ -84,9 +84,9 @@ Take this to the company's IT or platform team. Record each answer in `deploy/<c
 | AWS Lambda | host `aws-lambda`, template `aws` | `dist/lambda.js`, handler `lambda.handler`, API Gateway HTTP API (payload v2) or a function URL. |
 | Azure Blob Storage | storage `azure-blob` | Managed identity with `accountUrl`, or a connection string held in an env var. |
 | S3 or an S3-compatible store | storage `s3` | Needs conditional writes (S3, MinIO and recent compatible stores have them). |
-| Postgres | storage `postgres` | Creates `planner_docs` on first use (turn off with `createTable: false`). |
 | SharePoint / OneDrive library only | storage `sharepoint` | App-only access limited to one site (`Sites.Selected`). Documents over 4 MB are refused. |
-| An in-house data platform | a plug-in under `deploy/<company>/plugins/` | Same table shape as `postgres`; see `docs/adapters.md`. |
+| Artifactory | storage `artifactory` | A generic repository and a token that can read, deploy and delete there. **Run one server only** (one container, not several, and not Lambda/Functions): Artifactory can't refuse a stale save, so the server makes saves wait in line, which only works within one server. Prove it on your instance first: see below. |
+| Another in-house file store | a plug-in under `deploy/<company>/plugins/` | Must store files, not database rows; see `docs/adapters.md`. |
 | Entra ID / Okta / Google / Auth0 | auth `oidc` | Set issuer, audience, client ID; map claims if the provider names them differently. |
 | The platform signs people in itself | auth `header` | Not built yet; ask. |
 | Entra ID people lookup | directory `microsoft-graph` | `User.ReadBasic.All`, secret from an env var. |
@@ -118,9 +118,24 @@ Take this to the company's IT or platform team. Record each answer in `deploy/<c
 | `azure-functions` | `dist/azure.js`, export `createHandler()` | `api/src/index.mjs` in the template |
 
 `PLANNER_CONFIG` names the config file. Cloud SDKs are not bundled: install the ones the config
-uses (`@azure/storage-blob`, `@azure/identity`, `@aws-sdk/client-s3`, `pg`, `@anthropic-ai/sdk`, `openai` or `@microsoft/copilot-sdk` for
+uses (`@azure/storage-blob`, `@azure/identity`, `@aws-sdk/client-s3`, `@anthropic-ai/sdk`, `openai` or `@microsoft/copilot-sdk` for
 the chatbot). The Dockerfile takes
 them as `--build-arg PLANNER_SDKS="..."`; the AWS Lambda runtime already includes the AWS SDK.
+
+## Checking Artifactory before you use it
+
+Run the storage test suite against your real Artifactory (it writes to a new `planner-test-...`
+folder; delete that folder afterwards):
+
+```bash
+PLANNER_TEST_ARTIFACTORY_URL=https://<your-host>/artifactory \
+PLANNER_TEST_ARTIFACTORY_REPO=<generic-repo> \
+PLANNER_TEST_ARTIFACTORY_TOKEN=<access token> \
+npx vitest run packages/adapters/src/storage/emulators.test.ts
+```
+
+Every test should pass. A failure on permissions means the token needs deploy and delete rights on
+that repository.
 
 ## Safety notes
 
