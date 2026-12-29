@@ -10,7 +10,7 @@ Runs the planner as one container (API plus the web app) on any container platfo
 | Question | Answer |
 |---|---|
 | Where the container runs | |
-| Storage adapter and where it lives | `postgres` (change to `s3`, `azure-blob`, `sharepoint` or a plug-in) |
+| Storage adapter and where it lives | `s3` (change to `artifactory`, `azure-blob`, `sharepoint` or a plug-in) |
 | Identity provider, issuer, client ID, audience | |
 | Redirect URL approved by IT | |
 | Where secrets are kept | |
@@ -24,9 +24,10 @@ Runs the planner as one container (API plus the web app) on any container platfo
 ```bash
 docker build -t planner \
   --build-arg PLANNER_CONFIG_FILE=deploy/{{company}}/planner.config.json \
-  --build-arg PLANNER_SDKS="pg" .
+  --build-arg PLANNER_SDKS="@aws-sdk/client-s3" .
 ```
 
 The image reads secrets from environment variables named in `planner.config.json`
-(`PLANNER_PG_URL`, the Postgres connection string). Set them on the platform, never in
+(`PLANNER_S3_ACCESS_KEY_ID` and `PLANNER_S3_SECRET_ACCESS_KEY`; leave both out of the config
+to use the platform's role instead). Set them on the platform, never in
 this repo. `infra/compose.yml` is a runnable example. `ci/` holds the pipeline and the nightly backup.

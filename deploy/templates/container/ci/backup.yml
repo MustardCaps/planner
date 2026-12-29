@@ -20,8 +20,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm install --no-save pg
+      - run: npm install --no-save @aws-sdk/client-s3
       - run: npm run export -- --config deploy/{{company}}/planner.config.json --out planner-backup.zip
         env:
-          PLANNER_PG_URL: ${{ secrets.PLANNER_PG_URL }}
+          PLANNER_S3_ACCESS_KEY_ID: ${{ secrets.PLANNER_S3_ACCESS_KEY_ID }}
+          PLANNER_S3_SECRET_ACCESS_KEY: ${{ secrets.PLANNER_S3_SECRET_ACCESS_KEY }}
       # Copy planner-backup.zip to {{Company}}'s approved backup location, then delete it.

@@ -29,7 +29,7 @@ jobs:
       - run: >
           docker build -t planner:${{ github.sha }}
           --build-arg PLANNER_CONFIG_FILE=deploy/{{company}}/planner.config.json
-          --build-arg PLANNER_SDKS="pg" .
+          --build-arg PLANNER_SDKS="@aws-sdk/client-s3" .
       # Push the image to {{Company}}'s registry here.
   deploy-test:
     needs: image

@@ -1,5 +1,6 @@
 import {
   anthropicAi,
+  artifactoryStorage,
   copilotAi,
   openaiAi,
   azureBlobStorage,
@@ -10,7 +11,6 @@ import {
   microsoftGraphDirectory,
   noHolidays,
   oidcAuth,
-  postgresStorage,
   s3Storage,
   sharepointStorage,
   usFederalHolidays,
@@ -56,7 +56,7 @@ const storages: Record<string, StorageFactory> = {
   'azure-blob': azureBlobStorage,
   s3: s3Storage,
   sharepoint: sharepointStorage,
-  postgres: postgresStorage,
+  artifactory: artifactoryStorage,
 };
 
 const holidayProviders: Record<string, HolidayFactory> = {

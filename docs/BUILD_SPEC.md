@@ -77,7 +77,7 @@ API core: plain Node request handlers (CRUD + permissions + scheduling + validat
    │                      │ local │ container │ azure-functions │ aws-lambda │ (company plug-in)
    ▼
 Storage interface ──► ONE storage adapter (from config):
-   │                  fs │ azure-blob │ sharepoint │ s3 │ postgres │ (company plug-in)
+   │                  fs │ azure-blob │ sharepoint │ s3 │ (company plug-in)
    ▼
 Documents:  projects/<id>.json   projects/index.json   team/calendar.json   team/people.json
             admin/settings.json  history/<id>/<yyyy-mm>.jsonl   trash/<id>.json
@@ -264,7 +264,7 @@ npm run dev       # Vite (http://localhost:5173, hot reload) + API (:8787, resta
   `npm run lint`, `npm run format`, `npm run typecheck`.
 - `npm run build` → `apps/web/dist/` (static) + `apps/api/dist/` (one file);
   `npm start` serves both from the `local` host to check the production build.
-- Adapter work only: `docker compose -f dev/emulators.yml up azurite minio postgres`, then
+- Adapter work only: `docker compose -f dev/emulators.yml up azurite minio`, then
   `npm run test:contracts -- --adapter <name>`.
 
 ## Extension points
@@ -276,7 +276,7 @@ point config at it. **Every implementation must pass that kind's contract test s
 
 | Kind | Interface | Built in |
 |---|---|---|
-| `storage` | `get(key) → {data, etag} \| null`, `put(key, data, {ifMatch?, ifNoneMatch?: '*'}) → {etag}` (throws `ConflictError`), `append(key, line)`, `list(prefix)`, `move(from, to)` | `fs`, `memory` (tests, with fault injection: fail the Nth write); examples: `azure-blob`, `s3`, `sharepoint`, `postgres` |
+| `storage` | `get(key) → {data, etag} \| null`, `put(key, data, {ifMatch?, ifNoneMatch?: '*'}) → {etag}` (throws `ConflictError`), `append(key, line)`, `list(prefix)`, `move(from, to)` | `fs`, `memory` (tests, with fault injection: fail the Nth write); examples: `azure-blob`, `s3`, `sharepoint`, `artifactory`. Data is always kept as files in a file or object store, never in a database |
 | `host` | wraps the API core for a runtime | `local` (Node `http`; in `npm start` also serves `apps/web/dist/`), `container` (same + Dockerfile); examples: `azure-functions`, `aws-lambda` |
 | `auth` | `getUser(request) → {alias, name, email, groups[]}` | `dev-stub` (local only, refuses to run when `NODE_ENV=production`), `oidc` (validates JWTs from any OIDC provider — Entra ID, Okta, Google Workspace, Auth0 — by issuer/audience/JWKS from config), `header` (trusts a header set by a platform's built-in auth, behind an explicit flag) |
 | `directory` | `searchable`, `search(query) → Promise<people[]>`, `get(alias) → Promise<person \| null>` | `manual` (not searchable: People page only); example: `microsoft-graph` |
@@ -291,7 +291,7 @@ the key already exists. A `put` either fully replaces the document or leaves it 
 or one whole line. No guarantee spans two keys.
 
 Example implementations ship with contract tests that run against a local emulator where one
-exists (e.g. Azurite, MinIO, Postgres in Docker) and are skipped otherwise.
+exists (e.g. Azurite, MinIO in Docker) and are skipped otherwise.
 
 ## Sign-in (SSO)
 
@@ -980,10 +980,9 @@ company.
 3. Finish the example adapters to contract-test quality: `container` host (Dockerfile, health
    check, runs as non-root), `azure-functions` and `aws-lambda` hosts, `azure-blob`, `s3`,
    `sharepoint` (driveItem `eTag` with `If-Match`; least-privilege site-scoped permission),
-   `postgres` (table `planner_docs(key PK, data JSONB, etag, updated_at, updated_by)` with
-   conditional `UPDATE … WHERE etag = $1`), `oidc` auth, `microsoft-graph` directory.
-   Document in `docs/adapters.md` how to write a new one (e.g. for a company's own data platform:
-   same table shape, conditional update on `etag`).
+   `oidc` auth, `microsoft-graph` directory.
+   Document in `docs/adapters.md` how to write a new one (e.g. for a company's own file store such
+   as Artifactory: files, not a database, with conditional writes).
 4. Deploy templates with CI examples: lint → typecheck → test → deploy to test → manual
    approval → deploy to production; plus a scheduled backup using `npm run export`.
 5. `docs/upstream-sync.md`:
@@ -1002,17 +1001,22 @@ company.
 **Decisions made while building Phase 8** (agreed during the build):
 - *Not in this phase:* `npm run deploy` / `deploy:preview` and the Vercel demo target from "Deploying from your
   laptop" (they are not in the task list above). They can be added later.
-- *Cloud SDKs* (`@azure/storage-blob`, `@azure/identity`, `@aws-sdk/client-s3`, `pg`) are optional peer
+- *Cloud SDKs* (`@azure/storage-blob`, `@azure/identity`, `@aws-sdk/client-s3`) are optional peer
   dependencies of `packages/adapters`, imported on first use and kept out of the API bundle. A deployment
   installs only the ones its config names (the Dockerfile takes `PLANNER_SDKS`). SharePoint and the Graph
   directory use plain `fetch` against Microsoft Graph, with no SDK.
 - *Proof.* Every storage adapter passes the storage contract against an in-process fake of its service on every
-  `npm test`, and against a real emulator (`dev/emulators.yml`: Azurite, MinIO, Postgres) when its variables are
+  `npm test`, and against a real emulator (`dev/emulators.yml`: Azurite, MinIO) when its variables are
   set; those emulator suites are skipped otherwise and **have not been run**. The fakes copy each service's
   conditional-write rules but cannot prove the service behaves that way.
-- *Postgres.* The `data` column is `text`, not `JSONB`: the contract stores arbitrary strings and History is
-  JSON Lines, and `JSONB` would also rewrite whitespace and key order. `etag` is `md5(data)` computed in the
-  database, so an append and a move are each one statement.
+- *No database.* A `postgres` storage adapter was built in Phase 8 and later removed: data is always kept as
+  files in a file or object store (`fs`, `s3`, `azure-blob`, `sharepoint`, `artifactory`, or a company plug-in), never in a database. The
+  `container` template uses `s3`.
+- *Artifactory.* It has no conditional writes, so the `artifactory` adapter checks the etag (the file's SHA-1) and
+  writes while holding a per-file lock inside the server. That is safe only while one server writes to the folder
+  (one container; not Lambda or Functions). It passes the storage contract against an in-process fake with no
+  conditional writes of its own; a suite against a real instance runs when `PLANNER_TEST_ARTIFACTORY_*` are set
+  and **has not been run**.
 - *Blob stores* (`azure-blob`, `s3`, `sharepoint`) share `BlobStorage`: a put is a conditional write, an append
   reads and writes back with `ifMatch` (retrying), and a move is write then delete. `sharepoint` reads the
   driveItem eTag before the content, so a write in between can only cause a conflict, never a lost update, and

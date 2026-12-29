@@ -6,8 +6,13 @@
     "theme": { "accent": "#5b5bd6" }
   },
   "storage": {
-    "adapter": "postgres",
-    "options": { "connectionStringEnv": "PLANNER_PG_URL", "ssl": true }
+    "adapter": "s3",
+    "options": {
+      "bucket": "{{company}}-planner-data",
+      "region": "us-east-1",
+      "accessKeyIdEnv": "PLANNER_S3_ACCESS_KEY_ID",
+      "secretAccessKeyEnv": "PLANNER_S3_SECRET_ACCESS_KEY"
+    }
   },
   "host": { "adapter": "container", "options": { "port": 8787 } },
   "auth": {

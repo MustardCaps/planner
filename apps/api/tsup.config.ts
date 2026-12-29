@@ -14,7 +14,6 @@ export default defineConfig({
     '@azure/storage-blob',
     '@azure/identity',
     '@aws-sdk/client-s3',
-    'pg',
     '@anthropic-ai/sdk',
     'openai',
     '@microsoft/copilot-sdk',

@@ -15,9 +15,7 @@
     "@azure/identity": "^4.14.1",
     "@azure/storage-blob": "^12.34.0",
     "@microsoft/copilot-sdk": "^2.0.12",
-    "@types/pg": "^8.23.1",
-    "openai": "^7.72.0",
-    "pg": "^8.23.1"
+    "openai": "^7.72.0"
   },
   "peerDependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
@@ -25,7 +23,6 @@
     "@azure/identity": "^4.14.1",
     "@azure/storage-blob": "^12.34.0",
     "openai": "^7.72.0",
-    "pg": "^8.23.1",
     "@microsoft/copilot-sdk": "^2.0.12"
   },
   "peerDependenciesMeta": {
@@ -36,9 +33,6 @@
       "optional": true
     },
     "@azure/storage-blob": {
-      "optional": true
-    },
-    "pg": {
       "optional": true
     },
     "@anthropic-ai/sdk": {

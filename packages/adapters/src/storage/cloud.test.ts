@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { storageContract } from '../../contracts/storage.contract.js';
 import { FakeGraph } from '../fakes/graph.js';
-import { FakePool } from '../fakes/pool.js';
 import { FakeAzureContainer, FakeS3 } from '../fakes/objectStores.js';
 import { graphClient } from '../graph.js';
 import { azureBlobBackend, azureBlobOptions, azureBlobStorage } from './azureBlob.js';
 import { BlobStorage, type BlobBackend } from './blob.js';
-import { PostgresStorage, postgresOptions, postgresStorage } from './postgres.js';
 import { s3Backend, s3Storage } from './s3.js';
 import { sharepointBackend, sharepointOptions, sharepointStorage } from './sharepoint.js';
 import { ConflictError } from './types.js';
@@ -21,15 +19,6 @@ storageContract(
 storageContract(
   's3 (in-process fake)',
   () => new BlobStorage(s3Backend(new FakeS3(), s3sdk, 'bucket', 'planner/')),
-);
-storageContract(
-  'postgres (in-process fake)',
-  () =>
-    new PostgresStorage(new FakePool(), {
-      table: 'planner_docs',
-      updatedBy: 'test',
-      createTable: true,
-    }),
 );
 const sharepoint = () => {
   const graph = new FakeGraph();
@@ -152,44 +141,5 @@ describe('sharepoint', () => {
         {},
       ),
     ).toThrow('NOPE_SP');
-  });
-});
-
-describe('postgres', () => {
-  it('uses one statement for an append and for a move, so each is atomic', async () => {
-    const pool = new FakePool();
-    const s = new PostgresStorage(pool, {
-      table: 'planner_docs',
-      updatedBy: 'test',
-      createTable: true,
-    });
-    await s.append('log', 'a');
-    await s.put('x', '1');
-    await s.move('x', 'y');
-    expect(pool.queries.filter((q) => q.includes('||'))).toHaveLength(1);
-    expect(pool.queries.filter((q) => q.startsWith('WITH moved'))).toHaveLength(1);
-    await expect(s.move('missing', 'z')).rejects.toThrow('No such key');
-  });
-
-  it('records who wrote and does not create the table when told not to', async () => {
-    const pool = new FakePool();
-    const s = new PostgresStorage(pool, {
-      table: 'planner_docs',
-      updatedBy: 'planner-test',
-      createTable: false,
-    });
-    await s.put('k', 'v');
-    expect(pool.rows.get('k')?.updated_by).toBe('planner-test');
-    expect(pool.queries.some((q) => q.startsWith('CREATE TABLE'))).toBe(false);
-  });
-
-  it('only accepts a plain table name, so config can never inject SQL', () => {
-    expect(() =>
-      postgresOptions.parse({ connectionStringEnv: 'X', table: 'docs; drop table x' }),
-    ).toThrow();
-  });
-
-  it('fails at startup when the connection variable is missing, naming it', () => {
-    expect(() => postgresStorage({ connectionStringEnv: 'NOPE_PG' }, {})).toThrow('NOPE_PG');
   });
 });
